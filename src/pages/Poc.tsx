@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '../lib/supabase';
-import { Client, WorkflowPipeline, WorkflowPhase, TeamMember, getRegimeFromSegmento, REGIMES_CONFIG, EtapaColorStatus, normalizeStepStatus, STEP_STATUS_MAP } from '../types';
+import { Client, WorkflowPipeline, WorkflowPhase, TeamMember, getRegimeFromSegmento, REGIMES_CONFIG, EtapaColorStatus, normalizeStepStatus, STEP_STATUS_MAP, isClientArchived } from '../types';
 import { 
   FlaskConical, 
   Search, 
@@ -115,8 +115,8 @@ export default function Poc() {
     fetchData();
   }, []);
 
-  // Clientes com tipo_contrato = 'poc'
-  const pocClients = clients.filter(c => c.tipo_contrato === 'poc');
+  // Clientes ativos com tipo_contrato = 'poc'
+  const pocClients = clients.filter(c => c.tipo_contrato === 'poc' && !isClientArchived(c));
 
   // Métricas
   const totalPocs = pocClients.length;

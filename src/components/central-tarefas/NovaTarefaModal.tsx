@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { CentralTarefa, CentralTarefaStatus, Client, TeamMember } from '../../types';
+import { CentralTarefa, CentralTarefaStatus, Client, TeamMember, isClientArchived } from '../../types';
 import { calculateGutScore, getGutCriticity, GUT_DESCRIPTIONS } from '../../lib/gut';
 import { X, Save, AlertTriangle, Calendar, Building2, User, Check, Flame } from 'lucide-react';
 import { cn } from '../../lib/utils';
@@ -227,11 +227,13 @@ export default function NovaTarefaModal({
               className="w-full h-10 px-3 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-100 cursor-pointer text-slate-800"
             >
               <option value="">Nenhum (Demanda interna / Geral)</option>
-              {clients.map(c => (
-                <option key={c.id} value={c.id}>
-                  {c.razao_social}
-                </option>
-              ))}
+              {clients
+                .filter(c => !isClientArchived(c) || c.id === clientId)
+                .map(c => (
+                  <option key={c.id} value={c.id}>
+                    {c.razao_social}{isClientArchived(c) ? ' (Arquivado)' : ''}
+                  </option>
+                ))}
             </select>
           </div>
 

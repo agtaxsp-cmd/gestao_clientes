@@ -29,7 +29,8 @@ import {
   EtapaColorStatus,
   normalizeStepStatus,
   StepDates,
-  STEP_STATUS_MAP
+  STEP_STATUS_MAP,
+  isActiveRecurringClient
 } from '../types';
 import { useLocation, useNavigate } from 'react-router-dom';
 import CompanyWorkflowCard from '../components/workflow/CompanyWorkflowCard';
@@ -192,11 +193,11 @@ export default function FluxoTrabalho() {
   }, [phases]);
 
 
-  // Clientes filtrados por Busca, Regime, Segmento e Tipo de Contrato (Apenas Recorrentes)
+  // Clientes filtrados por Busca, Regime, Segmento e Tipo de Contrato (Apenas Recorrentes Ativos)
   const filteredClients = useMemo(() => {
     return clients.filter(c => {
-      // Empresas em POC ativa ficam restritas ao Módulo POC; só entram no Fluxo de Trabalho ao converter
-      if (c.tipo_contrato === 'poc') return false;
+      // Empresas em POC ou Arquivadas ficam restritas aos seus respectivos módulos
+      if (!isActiveRecurringClient(c)) return false;
 
       const searchLower = searchTerm.toLowerCase();
       const matchesSearch = 
@@ -961,16 +962,17 @@ export default function FluxoTrabalho() {
     }
   };
 
-  // Estatísticas do Topo Normalizadas (Apenas Clientes Recorrentes)
+  // Estatísticas do Topo Normalizadas (Apenas Clientes Recorrentes Ativos)
   const topStats = useMemo(() => {
-    const recurrentClients = clients.filter(c => c.tipo_contrato !== 'poc');
+    const recurrentClients = clients.filter(c => isActiveRecurringClient(c));
+    const recurrentIds = new Set(recurrentClients.map(c => c.id));
     const totalClients = recurrentClients.length;
-    const f1Concluidos = pipelines.filter(p => p.fase_grupo === 'fase_1' && p.status === 'concluido').length;
-    const f1EmAndamento = pipelines.filter(p => p.fase_grupo === 'fase_1' && p.status !== 'concluido').length;
-    const f2NoAno = pipelines.filter(p => p.fase_grupo === 'fase_2' && p.ano_referencia === selectedYear && p.status === 'concluido').length;
-    const f2EmAndamento = pipelines.filter(p => p.fase_grupo === 'fase_2' && p.ano_referencia === selectedYear && p.status === 'em_andamento').length;
-    const f3NoAno = pipelines.filter(p => p.fase_grupo === 'fase_3' && p.ano_referencia === selectedYear && p.status === 'concluido').length;
-    const f3EmAndamento = pipelines.filter(p => p.fase_grupo === 'fase_3' && p.ano_referencia === selectedYear && p.status === 'em_andamento').length;
+    const f1Concluidos = pipelines.filter(p => recurrentIds.has(p.client_id) && p.fase_grupo === 'fase_1' && p.status === 'concluido').length;
+    const f1EmAndamento = pipelines.filter(p => recurrentIds.has(p.client_id) && p.fase_grupo === 'fase_1' && p.status !== 'concluido').length;
+    const f2NoAno = pipelines.filter(p => recurrentIds.has(p.client_id) && p.fase_grupo === 'fase_2' && p.ano_referencia === selectedYear && p.status === 'concluido').length;
+    const f2EmAndamento = pipelines.filter(p => recurrentIds.has(p.client_id) && p.fase_grupo === 'fase_2' && p.ano_referencia === selectedYear && p.status === 'em_andamento').length;
+    const f3NoAno = pipelines.filter(p => recurrentIds.has(p.client_id) && p.fase_grupo === 'fase_3' && p.ano_referencia === selectedYear && p.status === 'concluido').length;
+    const f3EmAndamento = pipelines.filter(p => recurrentIds.has(p.client_id) && p.fase_grupo === 'fase_3' && p.ano_referencia === selectedYear && p.status === 'em_andamento').length;
 
     return { 
       totalClients, 

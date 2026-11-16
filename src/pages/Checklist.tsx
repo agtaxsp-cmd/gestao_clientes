@@ -4,7 +4,7 @@ import * as XLSX from 'xlsx';
 import { supabase } from '../lib/supabase';
 import { logActivity } from '../lib/logger';
 import { useAuth } from '../contexts/AuthContext';
-import { FiscalDocumentMatrix, StatusDocEnum, StatusGeralEnum } from '../types';
+import { FiscalDocumentMatrix, StatusDocEnum, StatusGeralEnum, Client, isClientArchived } from '../types';
 import { cn } from '../lib/utils';
 
 const MESES = [
@@ -101,10 +101,11 @@ export default function Checklist() {
       const { data: clientsData, error: clientErr } = await supabase
         .from('clients')
         .select('*')
+        .neq('status_cliente', 'arquivado')
         .order('razao_social');
 
       if (clientErr) throw clientErr;
-      setClients(clientsData || []);
+      setClients((clientsData || []).filter((c: Client) => !isClientArchived(c)));
 
       let query = supabase
         .from('fiscal_documents_matrix')
@@ -332,8 +333,11 @@ export default function Checklist() {
         return;
       }
 
-      // Buscar todos os clientes para mapear CNPJ -> ID
-      const { data: allClients, error: clientErr } = await supabase.from('clients').select('id, cnpj');
+      // Buscar clientes ativos para mapear CNPJ -> ID
+      const { data: allClients, error: clientErr } = await supabase
+        .from('clients')
+        .select('id, cnpj')
+        .neq('status_cliente', 'arquivado');
       if (clientErr) throw clientErr;
 
       const clientMap = new Map((allClients || []).map(c => [c.cnpj.replace(/\D/g, ''), c.id]));

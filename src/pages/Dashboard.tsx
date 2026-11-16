@@ -24,7 +24,7 @@ import {
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
-import { ActivityLog, WorkflowPhase, WorkflowAssignment, TeamMember, getRegimeFromSegmento, normalizeStepStatus } from '../types';
+import { ActivityLog, WorkflowPhase, WorkflowAssignment, TeamMember, getRegimeFromSegmento, normalizeStepStatus, isClientArchived, isActiveRecurringClient } from '../types';
 
 interface TeamMemberWorkload {
   id: string;
@@ -126,17 +126,18 @@ export default function Dashboard() {
       // 1. Total Clientes, Raiz CNPJ (Item 10) e Regimes (Origem: Tabela `clients`)
       const { data: clientsData, error: errC } = await supabase
         .from('clients')
-        .select('id, cnpj, razao_social, nome_grupo, segmento, regime, tipo_contrato, status_poc, data_kickoff');
+        .select('id, cnpj, razao_social, nome_grupo, segmento, regime, tipo_contrato, status_poc, status_cliente, data_kickoff');
       if (errC) throw errC;
 
-      const recurringClients = (clientsData || []).filter(c => c.tipo_contrato !== 'poc');
+      const activeClients = (clientsData || []).filter(c => !isClientArchived(c));
+      const recurringClients = activeClients.filter(c => isActiveRecurringClient(c));
       const recurringClientIds = new Set(recurringClients.map(c => c.id));
       const totalClientsCount = recurringClients.length;
 
-      // Calcular estatísticas da POC
-      const totalPocsCount = clientsData?.filter(c => c.tipo_contrato === 'poc').length || 0;
-      const pocsEmAndamentoCount = clientsData?.filter(c => c.tipo_contrato === 'poc' && (!c.status_poc || c.status_poc === 'em_andamento')).length || 0;
-      const pocsConvertidasCount = clientsData?.filter(c => c.tipo_contrato === 'poc' && c.status_poc === 'convertido').length || 0;
+      // Calcular estatísticas da POC (apenas não arquivados)
+      const totalPocsCount = activeClients.filter(c => c.tipo_contrato === 'poc').length;
+      const pocsEmAndamentoCount = activeClients.filter(c => c.tipo_contrato === 'poc' && (!c.status_poc || c.status_poc === 'em_andamento')).length;
+      const pocsConvertidasCount = activeClients.filter(c => c.tipo_contrato === 'poc' && c.status_poc === 'convertido').length;
       const taxaConversaoPoc = totalPocsCount > 0 ? Math.round((pocsConvertidasCount / totalPocsCount) * 100) : 0;
 
       // Calcular Raiz de CNPJ (8 primeiros dígitos numéricos)
@@ -270,7 +271,7 @@ export default function Dashboard() {
         maxStepsTotal: number;
       }> = {};
 
-      (clientsData || []).forEach(c => {
+      recurringClients.forEach(c => {
         const clean = (c.cnpj || '').replace(/\D/g, '');
         const raiz = clean.slice(0, 8) || c.id;
         const pipe1 = pipelinesData?.find(p => p.client_id === c.id && p.fase_grupo === 'fase_1');
@@ -367,7 +368,7 @@ export default function Dashboard() {
         .order('nome');
 
       const allPhases = (phasesData || []) as WorkflowPhase[];
-      const clientsList = clientsData || [];
+      const clientsList = activeClients;
 
       const workloadList: TeamMemberWorkload[] = (teamMembersData || []).map((member: TeamMember) => {
         let principaisCount = 0;
@@ -375,55 +376,16 @@ export default function Dashboard() {
         let concluidasCount = 0;
         let emAndamentoCount = 0;
 
-        // Itera por todas as empresas cadastradas
+        // Itera pelas empresas ativas cadastradas
         clientsList.forEach(client => {
-          // Fase 1: Diagnóstico (7 etapas)
-          const f1Phases = allPhases.filter(p => p.grupo_fase === 'fase_1');
-          const pipeF1 = pipelinesData?.find(p => p.client_id === client.id && p.fase_grupo === 'fase_1');
+          if (client.tipo_contrato !== 'poc') {
+            // Fase 1: Diagnóstico (7 etapas)
+            const f1Phases = allPhases.filter(p => p.grupo_fase === 'fase_1');
+            const pipeF1 = pipelinesData?.find(p => p.client_id === client.id && p.fase_grupo === 'fase_1');
 
-          f1Phases.forEach(phase => {
-            const stepKey = String(phase.ordem);
-            const customResp = pipeF1?.responsaveis_etapas?.[stepKey];
-            const defAssign = defaultAssignMap[phase.key];
-
-            const principalId = (customResp && customResp.principal_id !== undefined)
-              ? customResp.principal_id
-              : defAssign?.responsavel_principal_id;
-
-            const backupId = (customResp && customResp.backup_id !== undefined)
-              ? customResp.backup_id
-              : defAssign?.responsavel_backup_id;
-
-            const rawResp = pipeF1?.status_etapas?.[stepKey];
-            const normResp = rawResp ? normalizeStepStatus(rawResp) : null;
-            const isStepConcluded = pipeF1?.status === 'concluido' || normResp === 'concluido' || normResp === 'na' || (pipeF1?.etapa_atual ? phase.ordem < pipeF1.etapa_atual : false);
-
-            if (principalId === member.id) {
-              principaisCount++;
-              if (isStepConcluded) {
-                concluidasCount++;
-              } else if (normResp === 'em_andamento' || (pipeF1?.etapa_atual === phase.ordem && pipeF1?.status !== 'concluido')) {
-                emAndamentoCount++;
-              }
-            }
-            if (backupId === member.id) {
-              backupCount++;
-            }
-          });
-
-          // Fase 2: Plano de Ação (12 meses x 2 etapas no ano corrente)
-          const f2Phases = allPhases.filter(p => p.grupo_fase === 'fase_2');
-          for (let month = 1; month <= 12; month++) {
-            const pipeF2 = pipelinesData?.find(
-              p => p.client_id === client.id &&
-                   p.fase_grupo === 'fase_2' &&
-                   p.ano_referencia === currentYear &&
-                   p.mes_referencia === month
-            );
-
-            f2Phases.forEach(phase => {
+            f1Phases.forEach(phase => {
               const stepKey = String(phase.ordem);
-              const customResp = pipeF2?.responsaveis_etapas?.[stepKey];
+              const customResp = pipeF1?.responsaveis_etapas?.[stepKey];
               const defAssign = defaultAssignMap[phase.key];
 
               const principalId = (customResp && customResp.principal_id !== undefined)
@@ -434,13 +396,15 @@ export default function Dashboard() {
                 ? customResp.backup_id
                 : defAssign?.responsavel_backup_id;
 
-              const isStepConcluded = pipeF2?.status === 'concluido' || (pipeF2?.status === 'em_andamento' && phase.ordem < (pipeF2.etapa_atual || 1));
+              const rawResp = pipeF1?.status_etapas?.[stepKey];
+              const normResp = rawResp ? normalizeStepStatus(rawResp) : null;
+              const isStepConcluded = pipeF1?.status === 'concluido' || normResp === 'concluido' || normResp === 'na' || (pipeF1?.etapa_atual ? phase.ordem < pipeF1.etapa_atual : false);
 
               if (principalId === member.id) {
                 principaisCount++;
                 if (isStepConcluded) {
                   concluidasCount++;
-                } else if (pipeF2?.etapa_atual === phase.ordem && pipeF2?.status === 'em_andamento') {
+                } else if (normResp === 'em_andamento' || (pipeF1?.etapa_atual === phase.ordem && pipeF1?.status !== 'concluido')) {
                   emAndamentoCount++;
                 }
               }
@@ -448,22 +412,102 @@ export default function Dashboard() {
                 backupCount++;
               }
             });
-          }
 
-          // Fase 3: Governança (12 meses x 1 etapa no ano corrente)
-          const f3Phases = allPhases.filter(p => p.grupo_fase === 'fase_3');
-          for (let month = 1; month <= 12; month++) {
-            const pipeF3 = pipelinesData?.find(
-              p => p.client_id === client.id &&
-                   p.fase_grupo === 'fase_3' &&
-                   p.ano_referencia === currentYear &&
-                   p.mes_referencia === month
-            );
+            // Fase 2: Plano de Ação (12 meses x 2 etapas no ano corrente)
+            const f2Phases = allPhases.filter(p => p.grupo_fase === 'fase_2');
+            for (let month = 1; month <= 12; month++) {
+              const pipeF2 = pipelinesData?.find(
+                p => p.client_id === client.id &&
+                     p.fase_grupo === 'fase_2' &&
+                     p.ano_referencia === currentYear &&
+                     p.mes_referencia === month
+              );
 
-            f3Phases.forEach(phase => {
-              const stepKey = String(phase.ordem);
-              const customResp = pipeF3?.responsaveis_etapas?.[stepKey];
+              f2Phases.forEach(phase => {
+                const stepKey = String(phase.ordem);
+                const customResp = pipeF2?.responsaveis_etapas?.[stepKey];
+                const defAssign = defaultAssignMap[phase.key];
+
+                const principalId = (customResp && customResp.principal_id !== undefined)
+                  ? customResp.principal_id
+                  : defAssign?.responsavel_principal_id;
+
+                const backupId = (customResp && customResp.backup_id !== undefined)
+                  ? customResp.backup_id
+                  : defAssign?.responsavel_backup_id;
+
+                const isStepConcluded = pipeF2?.status === 'concluido' || (pipeF2?.status === 'em_andamento' && phase.ordem < (pipeF2.etapa_atual || 1));
+
+                if (principalId === member.id) {
+                  principaisCount++;
+                  if (isStepConcluded) {
+                    concluidasCount++;
+                  } else if (pipeF2?.etapa_atual === phase.ordem && pipeF2?.status === 'em_andamento') {
+                    emAndamentoCount++;
+                  }
+                }
+                if (backupId === member.id) {
+                  backupCount++;
+                }
+              });
+            }
+
+            // Fase 3: Governança (12 meses x 1 etapa no ano corrente)
+            const f3Phases = allPhases.filter(p => p.grupo_fase === 'fase_3');
+            for (let month = 1; month <= 12; month++) {
+              const pipeF3 = pipelinesData?.find(
+                p => p.client_id === client.id &&
+                     p.fase_grupo === 'fase_3' &&
+                     p.ano_referencia === currentYear &&
+                     p.mes_referencia === month
+              );
+
+              f3Phases.forEach(phase => {
+                const stepKey = String(phase.ordem);
+                const customResp = pipeF3?.responsaveis_etapas?.[stepKey];
+                const defAssign = defaultAssignMap[phase.key];
+
+                const principalId = (customResp && customResp.principal_id !== undefined)
+                  ? customResp.principal_id
+                  : defAssign?.responsavel_principal_id;
+
+                const backupId = (customResp && customResp.backup_id !== undefined)
+                  ? customResp.backup_id
+                  : defAssign?.responsavel_backup_id;
+
+                const isStepConcluded = pipeF3?.status === 'concluido';
+
+                if (principalId === member.id) {
+                  principaisCount++;
+                  if (isStepConcluded) {
+                    concluidasCount++;
+                  } else if (pipeF3?.etapa_atual === phase.ordem && pipeF3?.status === 'em_andamento') {
+                    emAndamentoCount++;
+                  }
+                }
+                if (backupId === member.id) {
+                  backupCount++;
+                }
+              });
+            }
+          } else {
+            // Fase POC: Prova de Conceito
+            const clientRegime = client.regime || getRegimeFromSegmento(client.segmento);
+            const pocPhases = allPhases
+              .filter(p => p.grupo_fase === 'fase_poc')
+              .filter(p => !p.regime || p.regime === 'geral' || p.regime === clientRegime)
+              .sort((a, b) => a.ordem - b.ordem);
+
+            const pipePoc = pipelinesData?.find(p => p.client_id === client.id && p.fase_grupo === 'fase_poc');
+
+            pocPhases.forEach((phase, idx) => {
+              const stepNum = idx + 1;
+              const stepKey = String(stepNum);
+              const customResp = pipePoc?.responsaveis_etapas?.[stepKey];
+              const customMultipleIds = pipePoc?.responsaveis_multiplos_etapas?.[stepKey] || [];
               const defAssign = defaultAssignMap[phase.key];
+
+              const isAssignedViaMultiple = customMultipleIds.length > 0 && customMultipleIds.includes(member.id);
 
               const principalId = (customResp && customResp.principal_id !== undefined)
                 ? customResp.principal_id
@@ -473,65 +517,24 @@ export default function Dashboard() {
                 ? customResp.backup_id
                 : defAssign?.responsavel_backup_id;
 
-              const isStepConcluded = pipeF3?.status === 'concluido';
+              const isPrincipal = principalId === member.id || isAssignedViaMultiple;
+              const isBackup = backupId === member.id && !isAssignedViaMultiple;
 
-              if (principalId === member.id) {
+              const isStepConcluded = client.status_poc === 'convertido' || pipePoc?.status === 'concluido' || (pipePoc?.etapa_atual ? stepNum < pipePoc.etapa_atual : false);
+
+              if (isPrincipal) {
                 principaisCount++;
                 if (isStepConcluded) {
                   concluidasCount++;
-                } else if (pipeF3?.etapa_atual === phase.ordem && pipeF3?.status === 'em_andamento') {
+                } else if (pipePoc?.etapa_atual === stepNum && pipePoc?.status !== 'concluido') {
                   emAndamentoCount++;
                 }
               }
-              if (backupId === member.id) {
+              if (isBackup) {
                 backupCount++;
               }
             });
           }
-
-          // Fase POC: Prova de Conceito
-          const clientRegime = client.regime || getRegimeFromSegmento(client.segmento);
-          const pocPhases = allPhases
-            .filter(p => p.grupo_fase === 'fase_poc')
-            .filter(p => !p.regime || p.regime === 'geral' || p.regime === clientRegime)
-            .sort((a, b) => a.ordem - b.ordem);
-
-          const pipePoc = pipelinesData?.find(p => p.client_id === client.id && p.fase_grupo === 'fase_poc');
-
-          pocPhases.forEach((phase, idx) => {
-            const stepNum = idx + 1;
-            const stepKey = String(stepNum);
-            const customResp = pipePoc?.responsaveis_etapas?.[stepKey];
-            const customMultipleIds = pipePoc?.responsaveis_multiplos_etapas?.[stepKey] || [];
-            const defAssign = defaultAssignMap[phase.key];
-
-            const isAssignedViaMultiple = customMultipleIds.length > 0 && customMultipleIds.includes(member.id);
-
-            const principalId = (customResp && customResp.principal_id !== undefined)
-              ? customResp.principal_id
-              : defAssign?.responsavel_principal_id;
-
-            const backupId = (customResp && customResp.backup_id !== undefined)
-              ? customResp.backup_id
-              : defAssign?.responsavel_backup_id;
-
-            const isPrincipal = principalId === member.id || isAssignedViaMultiple;
-            const isBackup = backupId === member.id && !isAssignedViaMultiple;
-
-            const isStepConcluded = client.status_poc === 'convertido' || pipePoc?.status === 'concluido' || (pipePoc?.etapa_atual ? stepNum < pipePoc.etapa_atual : false);
-
-            if (isPrincipal) {
-              principaisCount++;
-              if (isStepConcluded) {
-                concluidasCount++;
-              } else if (pipePoc?.etapa_atual === stepNum && pipePoc?.status !== 'concluido') {
-                emAndamentoCount++;
-              }
-            }
-            if (isBackup) {
-              backupCount++;
-            }
-          });
         });
 
         return {

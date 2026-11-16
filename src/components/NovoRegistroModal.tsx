@@ -70,9 +70,14 @@ export default function NovoRegistroModal({ isOpen, onClose, onSuccess }: NovoRe
 
   useEffect(() => {
     if (isOpen) {
-      supabase.from('clients').select('id, razao_social, cnpj').order('razao_social').then(({ data }) => {
-        setClients(data || []);
-      });
+      supabase
+        .from('clients')
+        .select('id, razao_social, cnpj')
+        .neq('status_cliente', 'arquivado')
+        .order('razao_social')
+        .then(({ data }) => {
+          setClients(data || []);
+        });
     }
   }, [isOpen]);
 
@@ -179,7 +184,10 @@ export default function NovoRegistroModal({ isOpen, onClose, onSuccess }: NovoRe
         return;
       }
 
-      const { data: allClients, error: clientErr } = await supabase.from('clients').select('id, cnpj');
+      const { data: allClients, error: clientErr } = await supabase
+        .from('clients')
+        .select('id, cnpj')
+        .neq('status_cliente', 'arquivado');
       if (clientErr) throw clientErr;
 
       const clientMap = new Map((allClients || []).map(c => [c.cnpj.replace(/\D/g, ''), c.id]));

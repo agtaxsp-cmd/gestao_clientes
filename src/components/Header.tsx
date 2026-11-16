@@ -21,7 +21,7 @@ import {
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { supabase } from '../lib/supabase';
-import { ActivityLog, WorkflowPipeline, WorkflowPhase, WorkflowAssignment, TeamMember, Client, FaseGrupoEnum, getRegimeFromSegmento, normalizeStepStatus } from '../types';
+import { ActivityLog, WorkflowPipeline, WorkflowPhase, WorkflowAssignment, TeamMember, Client, FaseGrupoEnum, getRegimeFromSegmento, normalizeStepStatus, isActiveRecurringClient } from '../types';
 import { cn } from '../lib/utils';
 import { MESES } from './workflow/types';
 
@@ -119,14 +119,14 @@ export default function Header({ collapsed = false }: HeaderProps) {
         supabase.from('workflow_phases').select('*').order('ordem'),
         supabase.from('workflow_assignments').select('*'),
         supabase.from('workflow_pipelines').select('*'),
-        supabase.from('clients').select('id, razao_social, segmento')
+        supabase.from('clients').select('id, razao_social, segmento, tipo_contrato, status_cliente')
       ]);
 
       const members = (membersData || []) as TeamMember[];
       const phases = (phasesData || []) as WorkflowPhase[];
       const assignments = (assignmentsData || []) as WorkflowAssignment[];
       const pipelines = (pipelinesData || []) as WorkflowPipeline[];
-      const clients = (clientsData || []) as Client[];
+      const clients = ((clientsData || []) as Client[]).filter(c => isActiveRecurringClient(c));
 
       // Encontra o membro correspondente ao usuário logado
       const authUserId = user?.id || '';

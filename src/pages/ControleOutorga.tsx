@@ -24,7 +24,7 @@ import {
 import { supabase } from '../lib/supabase';
 import { logActivity } from '../lib/logger';
 import { useAuth } from '../contexts/AuthContext';
-import { Client, WorkflowPipeline, REGIMES_CONFIG, getRegimeFromSegmento, EtapaColorStatus, normalizeStepStatus } from '../types';
+import { Client, WorkflowPipeline, REGIMES_CONFIG, getRegimeFromSegmento, EtapaColorStatus, normalizeStepStatus, isActiveRecurringClient } from '../types';
 import { cn, formatCNPJ } from '../lib/utils';
 
 export type SortFieldType = 'razao_social' | 'regime';
@@ -83,7 +83,7 @@ export default function ControleOutorga() {
         .order('razao_social');
       if (clientErr) throw clientErr;
 
-      const recurrentClientsOnly = (clientsData || []).filter(c => c.tipo_contrato !== 'poc');
+      const recurrentClientsOnly = (clientsData || []).filter(c => isActiveRecurringClient(c));
       setClients(recurrentClientsOnly);
 
       const { data: pipeData, error: pipeErr } = await supabase

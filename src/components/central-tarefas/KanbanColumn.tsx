@@ -105,23 +105,23 @@ export default function KanbanColumn({
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
       className={cn(
-        "flex flex-col bg-slate-100/70 rounded-2xl border p-3 min-w-[240px] w-full transition-colors duration-200 shadow-2xs",
+        "flex flex-col bg-slate-100/80 rounded-2xl border p-2.5 min-w-0 w-full transition-colors duration-200 shadow-2xs",
         isOver ? "bg-indigo-50/70 border-indigo-300 ring-2 ring-indigo-400/40" : cfg.borderColor
       )}
     >
       {/* Header da Coluna */}
       <div className={cn(
-        "px-3 py-2 rounded-xl flex items-center justify-between mb-3 border gap-1.5",
+        "px-2.5 py-2 rounded-xl flex items-center justify-between mb-2.5 border gap-1.5",
         cfg.headerBg,
         cfg.borderColor
       )}>
         <div className="flex items-center gap-1.5 min-w-0">
-          <Icon className={cn("w-4 h-4 shrink-0", cfg.color)} />
-          <h3 className={cn("text-xs font-black uppercase tracking-wider truncate", cfg.color)} title={title}>
+          <Icon className={cn("w-3.5 h-3.5 shrink-0", cfg.color)} />
+          <h3 className={cn("text-[11px] font-black uppercase tracking-wide whitespace-nowrap", cfg.color)} title={title}>
             {title}
           </h3>
           <span className={cn(
-            "px-2 py-0.5 rounded-full text-[10px] font-black shrink-0",
+            "px-1.5 py-0.5 rounded-full text-[10px] font-black shrink-0",
             cfg.badgeBg,
             cfg.badgeText
           )}>
@@ -146,13 +146,13 @@ export default function KanbanColumn({
             className="p-1 text-slate-500 hover:text-indigo-600 hover:bg-white/80 rounded-lg transition-colors cursor-pointer"
             title={`Adicionar tarefa em ${title}`}
           >
-            <Plus className="w-4 h-4" />
+            <Plus className="w-3.5 h-3.5" />
           </button>
         </div>
       </div>
 
       {/* Lista de Cards da Coluna */}
-      <div className="flex-1 flex flex-col gap-2.5 overflow-y-auto scrollbar-none max-h-[calc(100vh-260px)] pr-0.5">
+      <div className="flex-1 flex flex-col gap-2.5 overflow-y-auto scrollbar-thin min-h-[260px] max-h-[calc(100vh-280px)] pr-0.5">
         {tarefas.length === 0 ? (
           <div className={cn(
             "p-6 rounded-xl border border-dashed text-center text-xs flex flex-col items-center justify-center gap-2",

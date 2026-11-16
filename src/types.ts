@@ -102,6 +102,7 @@ export function getRegimeFromSegmento(segmento?: string | null): RegimeEnum {
 
 export type TipoContratoEnum = 'recorrente' | 'poc';
 export type StatusPocEnum = 'em_andamento' | 'convertido' | 'perdido';
+export type StatusClienteEnum = 'ativo' | 'arquivado';
 
 export interface Client {
   id: string;
@@ -113,12 +114,26 @@ export interface Client {
   regime: RegimeEnum;
   tipo_contrato?: TipoContratoEnum;
   status_poc?: StatusPocEnum | string;
+  status_cliente?: StatusClienteEnum;
+  archived_at?: string | null;
+  data_cancelamento?: string | null;
+  motivo_cancelamento?: string | null;
+  archived_by?: string | null;
   data_limite_poc?: string | null;
   data_kickoff?: string | null;
   observacao?: string | null;
   ui_color?: string | null;
   created_at?: string;
   updated_at?: string;
+}
+
+export function isClientArchived(client?: Pick<Client, 'status_cliente'> | null): boolean {
+  return client?.status_cliente === 'arquivado';
+}
+
+export function isActiveRecurringClient(client?: Pick<Client, 'status_cliente' | 'tipo_contrato'> | null): boolean {
+  if (!client) return false;
+  return !isClientArchived(client) && client.tipo_contrato !== 'poc';
 }
 
 export type StatusDocEnum = 'compliant' | 'pending' | 'critical' | 'na';

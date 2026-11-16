@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { CentralTarefa, CentralTarefaStatus } from '../../types';
+import { CentralTarefa, CentralTarefaStatus, isClientArchived } from '../../types';
 import { getGutCriticity } from '../../lib/gut';
 import { Calendar, Building2, User, MoreVertical, Edit2, Trash2, ArrowRight } from 'lucide-react';
 import { cn } from '../../lib/utils';
@@ -154,7 +154,7 @@ export default function TarefaCard({ tarefa, onEdit, onDelete, onMoveStatus }: T
 
       {/* Título */}
       <h4 className={cn(
-        "text-xs font-bold text-slate-900 leading-snug mb-1.5",
+        "text-xs font-bold text-slate-900 leading-snug mb-1.5 break-words [overflow-wrap:anywhere]",
         tarefa.status === 'done' && "line-through text-slate-400"
       )}>
         {tarefa.titulo}
@@ -163,7 +163,7 @@ export default function TarefaCard({ tarefa, onEdit, onDelete, onMoveStatus }: T
       {/* Descrição - sem cortar prematuramente, com quebra de linha suave */}
       {tarefa.descricao && (
         <p
-          className="text-[11px] text-slate-600 leading-relaxed mb-3 break-words line-clamp-4"
+          className="text-[11px] text-slate-600 leading-relaxed mb-3 break-words [overflow-wrap:anywhere] line-clamp-4"
           title={tarefa.descricao}
         >
           {tarefa.descricao}
@@ -177,6 +177,11 @@ export default function TarefaCard({ tarefa, onEdit, onDelete, onMoveStatus }: T
           <div className="flex items-center gap-1.5 text-[11px] text-slate-600 truncate" title={tarefa.client.razao_social}>
             <Building2 className="w-3 h-3 text-slate-400 shrink-0" />
             <span className="font-semibold truncate">{tarefa.client.razao_social}</span>
+            {isClientArchived(tarefa.client) && (
+              <span className="px-1.5 py-0.2 rounded bg-slate-200 text-slate-700 text-[9px] font-bold shrink-0">
+                Arquivado
+              </span>
+            )}
           </div>
         ) : (
           <div className="flex items-center gap-1.5 text-[10px] text-slate-400 italic">

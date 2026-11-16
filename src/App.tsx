@@ -10,6 +10,7 @@ import Checklist from './pages/Checklist';
 import FluxoTrabalho from './pages/FluxoTrabalho';
 import ControleOutorga from './pages/ControleOutorga';
 import CentralTarefas from './pages/CentralTarefas';
+import Arquivados from './pages/Arquivados';
 import Configuracoes from './pages/Configuracoes';
 import Login from './pages/Login';
 import { cn } from './lib/utils';
@@ -43,12 +44,17 @@ function MainLayout() {
     return <Navigate to="/login" replace />;
   }
 
+  const isWidePage = location.pathname === '/central-tarefas';
+
   return (
     <div className="flex min-h-screen bg-slate-50 font-sans">
       <Sidebar collapsed={sidebarCollapsed} onToggle={() => setSidebarCollapsed(!sidebarCollapsed)} />
-      <div className={cn("flex-1 transition-all duration-300", sidebarCollapsed ? "pl-16" : "pl-60")}>
+      <div className={cn("flex-1 min-w-0 transition-all duration-300", sidebarCollapsed ? "pl-16" : "pl-60")}>
         <Header collapsed={sidebarCollapsed} />
-        <main className="pt-16 p-8 max-w-[1280px] mx-auto min-h-screen">
+        <main className={cn(
+          "pt-20 px-6 pb-8 mx-auto min-h-screen",
+          isWidePage ? "max-w-[1600px]" : "max-w-[1280px]"
+        )}>
           <Routes>
             <Route path="/" element={<Dashboard />} />
             <Route path="/clientes" element={<Clientes />} />
@@ -58,6 +64,7 @@ function MainLayout() {
             <Route path="/fluxo-trabalho" element={<Navigate to="/fluxo-de-trabalho" replace />} />
             <Route path="/controle-outorga" element={<ControleOutorga />} />
             <Route path="/central-tarefas" element={<CentralTarefas />} />
+            <Route path="/arquivados" element={<Arquivados />} />
             <Route path="/configuracoes" element={<Configuracoes />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>

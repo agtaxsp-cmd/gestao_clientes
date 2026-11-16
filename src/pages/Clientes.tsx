@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { Building2, Save, Lightbulb, Filter, Pencil, Hash, Trash2, Loader2, Tag, Compass, FileCheck, ShieldCheck, FlaskConical, CheckCircle2, Calendar, ArrowUpDown, ArrowUp, ArrowDown } from 'lucide-react';
+import { Building2, Save, Lightbulb, Filter, Pencil, Hash, Trash2, Loader2, Tag, Compass, FileCheck, ShieldCheck, FlaskConical, CheckCircle2, Calendar, ArrowUpDown, ArrowUp, ArrowDown, Archive, RotateCcw } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { logActivity } from '../lib/logger';
 import { useAuth } from '../contexts/AuthContext';
@@ -9,11 +9,15 @@ import {
   SEGMENTOS_POR_REGIME, 
   getRegimeFromSegmento, 
   RegimeEnum,
-  TipoContratoEnum
+  TipoContratoEnum,
+  StatusClienteEnum,
+  isClientArchived
 } from '../types';
 import { formatCNPJ, formatCNAE, cleanDigits, cn } from '../lib/utils';
+import { archiveClient, reactivateClient } from '../lib/clientArchive';
+import ArchiveClientModal from '../components/ArchiveClientModal';
 
-export type SortField = 'data_kickoff' | 'razao_social' | 'cnpj' | 'tipo_contrato' | 'regime' | 'segmento';
+export type SortField = 'data_kickoff' | 'razao_social' | 'cnpj' | 'tipo_contrato' | 'status_cliente' | 'regime' | 'segmento';
 export type SortOrder = 'asc' | 'desc';
 
 export default function Clientes() {
@@ -24,6 +28,8 @@ export default function Clientes() {
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [contratoFilter, setContratoFilter] = useState<'todos' | TipoContratoEnum>('todos');
+  const [statusFilter, setStatusFilter] = useState<'todos' | StatusClienteEnum>('todos');
+  const [archivingClient, setArchivingClient] = useState<Client | null>(null);
   
   // Ordenação (pré-ordenado por data_kickoff asc)
   const [sortField, setSortField] = useState<SortField>('data_kickoff');
@@ -32,6 +38,7 @@ export default function Clientes() {
   // Form State
   const [editingId, setEditingId] = useState<string | null>(null);
   const [tipoContrato, setTipoContrato] = useState<TipoContratoEnum>('recorrente');
+  const [statusCliente, setStatusCliente] = useState<StatusClienteEnum>('ativo');
   const [cnpj, setCnpj] = useState('');
   const [nomeGrupo, setNomeGrupo] = useState('');
   const [razaoSocial, setRazaoSocial] = useState('');
@@ -100,6 +107,10 @@ export default function Clientes() {
     try {
       setSaving(true);
       if (editingId) {
+        const currentClient = clients.find(c => c.id === editingId);
+        const wasArchived = isClientArchived(currentClient);
+        const willArchive = statusCliente === 'arquivado';
+
         const { error: updateErr } = await supabase
           .from('clients')
           .update({
@@ -144,14 +155,44 @@ export default function Clientes() {
             });
         }
 
-        await logActivity({
-          titulo: 'Cliente Atualizado',
-          descricao: `Os dados e fases contratadas do cliente ${razaoSocial.trim()} (CNPJ: ${formattedCnpj}) foram atualizados`,
-          tipo_log: 'info',
-          client_id: editingId,
-          usuario_nome: getUserName()
-        });
+        if (!wasArchived && willArchive) {
+          await archiveClient({
+            client: { id: editingId, razao_social: razaoSocial.trim(), cnpj: formattedCnpj },
+            userName: getUserName(),
+            completeOpenTasks: true
+          });
+        } else if (wasArchived && !willArchive) {
+          await reactivateClient({
+            client: { id: editingId, razao_social: razaoSocial.trim(), cnpj: formattedCnpj },
+            userName: getUserName()
+          });
+        } else {
+          await logActivity({
+            titulo: 'Cliente Atualizado',
+            descricao: `Os dados e fases contratadas do cliente ${razaoSocial.trim()} (CNPJ: ${formattedCnpj}) foram atualizados`,
+            tipo_log: 'info',
+            client_id: editingId,
+            usuario_nome: getUserName()
+          });
+        }
       } else {
+        const existingByCnpj = clients.find(c => cleanDigits(c.cnpj) === cnpjDigits);
+        if (existingByCnpj) {
+          if (isClientArchived(existingByCnpj)) {
+            const shouldReactivate = confirm(
+              `O CNPJ ${formattedCnpj} (${existingByCnpj.razao_social}) já existe no sistema como ARQUIVADO.\n\nDeseja reativar este cliente mantendo todo o histórico anterior?`
+            );
+            if (shouldReactivate) {
+              await reactivateClient({ client: existingByCnpj, userName: getUserName() });
+              resetForm();
+              fetchClients();
+            }
+            return;
+          }
+          alert(`Já existe um cliente ativo cadastrado com o CNPJ ${formattedCnpj} (${existingByCnpj.razao_social}).`);
+          return;
+        }
+
         const { data: inserted, error: insertErr } = await supabase
           .from('clients')
           .insert({
@@ -163,6 +204,7 @@ export default function Clientes() {
             regime: computedRegime,
             tipo_contrato: tipoContrato,
             status_poc: tipoContrato === 'poc' ? 'em_andamento' : null,
+            status_cliente: 'ativo',
             data_kickoff: dataKickoff || null,
             observacao: observacao.trim() || null
           })
@@ -212,6 +254,7 @@ export default function Clientes() {
   const handleEdit = async (client: Client) => {
     setEditingId(client.id);
     setTipoContrato(client.tipo_contrato || 'recorrente');
+    setStatusCliente(isClientArchived(client) ? 'arquivado' : 'ativo');
     setCnpj(formatCNPJ(client.cnpj));
     setNomeGrupo(client.nome_grupo || '');
     setRazaoSocial(client.razao_social);
@@ -261,9 +304,41 @@ export default function Clientes() {
     }
   };
 
+  const handleConfirmArchive = async ({
+    dataCancelamento,
+    motivoCancelamento,
+    completeOpenTasks
+  }: {
+    dataCancelamento: string;
+    motivoCancelamento: string;
+    completeOpenTasks: boolean;
+  }) => {
+    if (!archivingClient) return;
+    await archiveClient({
+      client: archivingClient,
+      dataCancelamento,
+      motivoCancelamento,
+      userName: getUserName(),
+      completeOpenTasks
+    });
+    fetchClients();
+  };
+
+  const handleReactivate = async (client: Client) => {
+    if (!confirm(`Deseja reativar o cliente ${client.razao_social}? Ele voltará a aparecer nos fluxos operacionais.`)) return;
+    try {
+      await reactivateClient({ client, userName: getUserName() });
+      fetchClients();
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      alert('Erro ao reativar cliente: ' + msg);
+    }
+  };
+
   const resetForm = () => {
     setEditingId(null);
     setTipoContrato('recorrente');
+    setStatusCliente('ativo');
     setCnpj('');
     setNomeGrupo('');
     setRazaoSocial('');
@@ -288,6 +363,9 @@ export default function Clientes() {
       const cTipo = c.tipo_contrato || 'recorrente';
       if (contratoFilter !== 'todos' && cTipo !== contratoFilter) return false;
 
+      const cStatus: StatusClienteEnum = isClientArchived(c) ? 'arquivado' : 'ativo';
+      if (statusFilter !== 'todos' && cStatus !== statusFilter) return false;
+
       const searchLower = search.toLowerCase();
       const regimeKey = c.regime || getRegimeFromSegmento(c.segmento);
       const regimeLabel = REGIMES_CONFIG[regimeKey as RegimeEnum]?.shortLabel || '';
@@ -304,6 +382,11 @@ export default function Clientes() {
     return [...filtered].sort((a, b) => {
       let valueA: any = a[sortField];
       let valueB: any = b[sortField];
+
+      if (sortField === 'status_cliente') {
+        valueA = isClientArchived(a) ? 'arquivado' : 'ativo';
+        valueB = isClientArchived(b) ? 'arquivado' : 'ativo';
+      }
 
       // Caso especial para data_kickoff: nulos por último
       if (sortField === 'data_kickoff') {
@@ -326,7 +409,7 @@ export default function Clientes() {
       if (valueA > valueB) return sortOrder === 'asc' ? 1 : -1;
       return 0;
     });
-  }, [clients, contratoFilter, search, sortField, sortOrder]);
+  }, [clients, contratoFilter, statusFilter, search, sortField, sortOrder]);
 
   return (
     <div className="flex flex-col w-full gap-8 relative">
@@ -589,17 +672,36 @@ export default function Clientes() {
             </div>
           </div>
 
-          {/* Row 4: Observação */}
-          <div className="flex flex-col gap-1.5">
-            <label className="text-xs font-medium text-slate-600" htmlFor="observacao">Observação (Livre)</label>
-            <textarea
-              id="observacao"
-              rows={2}
-              placeholder="Observações importantes sobre o cliente..."
-              value={observacao}
-              onChange={(e) => setObservacao(e.target.value)}
-              className="w-full p-3 rounded-xl bg-white border border-transparent text-sm text-slate-900 focus:outline-none focus:border-indigo-300 focus:ring-2 focus:ring-indigo-100 transition-all shadow-2xs resize-none"
-            />
+          {/* Row 4: Observação e Status (quando editando) */}
+          <div className={cn("grid grid-cols-1 gap-4", editingId && "md:grid-cols-4")}>
+            <div className={cn("flex flex-col gap-1.5", editingId && "md:col-span-3")}>
+              <label className="text-xs font-medium text-slate-600" htmlFor="observacao">Observação (Livre)</label>
+              <textarea
+                id="observacao"
+                rows={2}
+                placeholder="Observações importantes sobre o cliente..."
+                value={observacao}
+                onChange={(e) => setObservacao(e.target.value)}
+                className="w-full p-3 rounded-xl bg-white border border-transparent text-sm text-slate-900 focus:outline-none focus:border-indigo-300 focus:ring-2 focus:ring-indigo-100 transition-all shadow-2xs resize-none"
+              />
+            </div>
+            {editingId && (
+              <div className="flex flex-col gap-1.5">
+                <label className="text-xs font-medium text-slate-600" htmlFor="status_cliente">Status do Cliente</label>
+                <select
+                  id="status_cliente"
+                  value={statusCliente}
+                  onChange={(e) => setStatusCliente(e.target.value as StatusClienteEnum)}
+                  className="w-full h-10 px-3 rounded-xl bg-white border border-transparent text-xs font-bold text-slate-900 focus:outline-none focus:border-indigo-300 focus:ring-2 focus:ring-indigo-100 transition-all cursor-pointer shadow-2xs"
+                >
+                  <option value="ativo">Ativo</option>
+                  <option value="arquivado">Arquivado (Cancelado)</option>
+                </select>
+                <span className="text-[10px] text-slate-500">
+                  Clientes arquivados ficam disponíveis no módulo Arquivados.
+                </span>
+              </div>
+            )}
           </div>
           
           {/* Action Bar */}
@@ -630,7 +732,42 @@ export default function Clientes() {
             <Building2 className="w-5 h-5 text-indigo-600" />
             <h2 className="text-lg font-bold text-slate-900">Lista de Clientes ({processedClients.length})</h2>
           </div>
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 w-full sm:w-auto">
+          <div className="flex flex-col lg:flex-row items-stretch lg:items-center gap-2.5 w-full lg:w-auto flex-wrap">
+            {/* Pílulas de Filtro por Status */}
+            <div className="flex items-center gap-1 bg-slate-200/70 p-1 rounded-xl">
+              <button
+                type="button"
+                onClick={() => setStatusFilter('todos')}
+                className={cn(
+                  "px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer",
+                  statusFilter === 'todos' ? "bg-white text-slate-900 shadow-2xs" : "text-slate-600 hover:text-slate-900"
+                )}
+              >
+                Todos Status
+              </button>
+              <button
+                type="button"
+                onClick={() => setStatusFilter('ativo')}
+                className={cn(
+                  "px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer",
+                  statusFilter === 'ativo' ? "bg-emerald-600 text-white shadow-2xs" : "text-slate-600 hover:text-emerald-700"
+                )}
+              >
+                Ativos
+              </button>
+              <button
+                type="button"
+                onClick={() => setStatusFilter('arquivado')}
+                className={cn(
+                  "px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1",
+                  statusFilter === 'arquivado' ? "bg-slate-700 text-white shadow-2xs" : "text-slate-600 hover:text-slate-900"
+                )}
+              >
+                <Archive className="w-3 h-3" />
+                Arquivados
+              </button>
+            </div>
+
             {/* Pílulas de Filtro por Contrato */}
             <div className="flex items-center gap-1 bg-slate-200/70 p-1 rounded-xl">
               <button
@@ -751,6 +888,20 @@ export default function Clientes() {
                   </th>
 
                   <th 
+                    onClick={() => handleSort('status_cliente')}
+                    className="px-6 py-3.5 whitespace-nowrap cursor-pointer hover:bg-slate-100/80 transition-colors group/th"
+                  >
+                    <div className="flex items-center gap-1.5">
+                      <span>Status</span>
+                      {sortField === 'status_cliente' ? (
+                        sortOrder === 'asc' ? <ArrowUp className="w-3.5 h-3.5 text-indigo-600" /> : <ArrowDown className="w-3.5 h-3.5 text-indigo-600" />
+                      ) : (
+                        <ArrowUpDown className="w-3 h-3 text-slate-400 opacity-0 group-hover/th:opacity-100 transition-opacity" />
+                      )}
+                    </div>
+                  </th>
+
+                  <th 
                     onClick={() => handleSort('regime')}
                     className="px-6 py-3.5 whitespace-nowrap cursor-pointer hover:bg-slate-100/80 transition-colors group/th"
                   >
@@ -787,6 +938,7 @@ export default function Clientes() {
                   const regimeKey = (client.regime || getRegimeFromSegmento(client.segmento)) as RegimeEnum;
                   const regimeConf = REGIMES_CONFIG[regimeKey] || REGIMES_CONFIG.regular;
                   const isPoc = client.tipo_contrato === 'poc';
+                  const archived = isClientArchived(client);
 
                   // Formatar Data de Kick-off (AAAA-MM-DD -> DD/MM/AAAA)
                   const kickoffFormatted = client.data_kickoff
@@ -794,7 +946,7 @@ export default function Clientes() {
                     : null;
 
                   return (
-                    <tr key={client.id} className="hover:bg-slate-50/80 transition-colors group relative border-b border-slate-100 last:border-0">
+                    <tr key={client.id} className={cn("hover:bg-slate-50/80 transition-colors group relative border-b border-slate-100 last:border-0", archived && "bg-slate-50/60 opacity-80")}>
                       {/* Célula Data Kick-off */}
                       <td className="px-6 py-4 whitespace-nowrap font-medium text-xs text-slate-800">
                         {kickoffFormatted ? (
@@ -834,6 +986,19 @@ export default function Clientes() {
                         )}
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap">
+                        {archived ? (
+                          <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-slate-200/80 text-slate-700 border border-slate-300 text-[11px] font-bold gap-1 shadow-2xs">
+                            <Archive className="w-3 h-3 text-slate-600" />
+                            Arquivado
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-bold gap-1 shadow-2xs">
+                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                            Ativo
+                          </span>
+                        )}
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap">
                         <span className={`inline-flex items-center px-3 py-1 rounded-full ${regimeConf.badgeBg} ${regimeConf.badgeText} ${regimeConf.badgeBorder} border text-[11px] font-bold gap-1.5 shadow-2xs`}>
                           <span className={`w-1.5 h-1.5 rounded-full ${regimeConf.dotColor}`}></span>
                           {regimeConf.shortLabel}
@@ -851,7 +1016,7 @@ export default function Clientes() {
                         </span>
                       </td>
                       <td className="px-6 py-4 text-right whitespace-nowrap">
-                        <div className="flex items-center justify-end gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                        <div className="flex items-center justify-end gap-1 opacity-80 group-hover:opacity-100 transition-opacity">
                           <button 
                             onClick={() => handleEdit(client)}
                             className="p-1.5 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 transition-colors cursor-pointer"
@@ -859,10 +1024,27 @@ export default function Clientes() {
                           >
                             <Pencil className="w-4 h-4" />
                           </button>
+                          {archived ? (
+                            <button
+                              onClick={() => handleReactivate(client)}
+                              className="p-1.5 rounded-lg text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50 transition-colors cursor-pointer"
+                              title="Reativar Cliente"
+                            >
+                              <RotateCcw className="w-4 h-4" />
+                            </button>
+                          ) : (
+                            <button
+                              onClick={() => setArchivingClient(client)}
+                              className="p-1.5 rounded-lg text-slate-400 hover:text-amber-600 hover:bg-amber-50 transition-colors cursor-pointer"
+                              title="Arquivar Cliente"
+                            >
+                              <Archive className="w-4 h-4" />
+                            </button>
+                          )}
                           <button 
                             onClick={() => handleDelete(client.id)}
                             className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
-                            title="Excluir Cliente"
+                            title="Excluir Permanentemente"
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>
@@ -876,6 +1058,13 @@ export default function Clientes() {
           )}
         </div>
       </div>
+
+      <ArchiveClientModal
+        isOpen={Boolean(archivingClient)}
+        client={archivingClient}
+        onClose={() => setArchivingClient(null)}
+        onConfirm={handleConfirmArchive}
+      />
     </div>
   );
 }

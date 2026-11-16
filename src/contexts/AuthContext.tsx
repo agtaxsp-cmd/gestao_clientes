@@ -44,15 +44,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const signOut = async () => {
     const userName = getUserName();
-    await supabase.auth.signOut();
-    setUser(null);
-    setSession(null);
-    logActivity({
+    await logActivity({
       titulo: 'Logout Realizado',
       descricao: `Usuário ${userName} encerrou a sessão com sucesso.`,
       tipo_log: 'info',
       usuario_nome: userName,
     });
+    await supabase.auth.signOut();
+    setUser(null);
+    setSession(null);
   };
 
   const getUserName = () => {
