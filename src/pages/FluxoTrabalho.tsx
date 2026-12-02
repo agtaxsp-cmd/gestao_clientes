@@ -109,7 +109,7 @@ export default function FluxoTrabalho() {
     const parts = trimmed.split('-');
     if (parts.length === 3) {
       const y = Number(parts[0]);
-      if (isNaN(y) || y < 1900 || y !== targetYear) {
+      if (isNaN(y) || y < 1900) {
         return `${targetYear}-${parts[1].padStart(2, '0')}-${parts[2].padStart(2, '0')}`;
       }
     }
@@ -439,6 +439,11 @@ export default function FluxoTrabalho() {
 
       const cleanStartDate = sanitizeDateYear(detailModalStartDate);
       const cleanEndDate = sanitizeDateYear(detailModalEndDate);
+      if (cleanStartDate && cleanEndDate && cleanEndDate < cleanStartDate) {
+        alert('A Data Término deve ser igual ou posterior à Data Início.');
+        setSavingDetail(false);
+        return;
+      }
       const cleanStartAsIs = sanitizeDateYear(detailModalStartAsIs);
       const cleanStartToBe = sanitizeDateYear(detailModalStartToBe);
 

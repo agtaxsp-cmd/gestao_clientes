@@ -734,6 +734,12 @@ export default function Calendario() {
       const stepKey = String(stepNum);
       const targetPipe = detailModalPipe;
 
+      if (detailModalStartDate && detailModalEndDate && detailModalEndDate < detailModalStartDate) {
+        alert('A Data Término deve ser igual ou posterior à Data Início.');
+        setSavingDetail(false);
+        return;
+      }
+
       const updatedDatas: Record<string, StepDates> = {
         ...(targetPipe?.datas_etapas || {}),
         [stepKey]: {

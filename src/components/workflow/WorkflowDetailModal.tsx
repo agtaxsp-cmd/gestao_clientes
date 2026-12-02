@@ -404,12 +404,11 @@ export default function WorkflowDetailModal({
 
                 <div>
                   <label className="text-[11px] font-semibold text-slate-600 block mb-1">
-                    Data Término {selectedYear ? `(${selectedYear})` : ''}
+                    Data Término
                   </label>
                   <input
                     type="date"
-                    min={selectedYear ? `${selectedYear}-01-01` : undefined}
-                    max={selectedYear ? `${selectedYear}-12-31` : undefined}
+                    min={startDate || (selectedYear ? `${selectedYear}-01-01` : undefined)}
                     value={endDate}
                     onChange={(e) => onEndDateChange && onEndDateChange(e.target.value)}
                     className="w-full h-9 px-2.5 bg-white border border-slate-200 rounded-lg text-xs font-medium text-slate-800 focus:ring-2 focus:ring-indigo-100 outline-none cursor-pointer"
