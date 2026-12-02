@@ -413,8 +413,11 @@ export default function Dashboard() {
               }
             });
 
-            // Fase 2: Plano de Ação (12 meses x 2 etapas no ano corrente)
-            const f2Phases = allPhases.filter(p => p.grupo_fase === 'fase_2');
+            // Fase 2: Plano de Ação (12 meses x módulo único no ano corrente)
+            const clientRegime = client.regime || getRegimeFromSegmento(client.segmento);
+            const f2Phases = allPhases
+              .filter(p => p.grupo_fase === 'fase_2')
+              .filter(p => !p.regime || p.regime === 'geral' || p.regime === clientRegime);
             for (let month = 1; month <= 12; month++) {
               const pipeF2 = pipelinesData?.find(
                 p => p.client_id === client.id &&
@@ -422,6 +425,8 @@ export default function Dashboard() {
                      p.ano_referencia === currentYear &&
                      p.mes_referencia === month
               );
+              const rawF2St = pipeF2?.status_etapas?.['1'];
+              const normF2St = rawF2St ? normalizeStepStatus(rawF2St) : null;
 
               f2Phases.forEach(phase => {
                 const stepKey = String(phase.ordem);
@@ -436,13 +441,14 @@ export default function Dashboard() {
                   ? customResp.backup_id
                   : defAssign?.responsavel_backup_id;
 
-                const isStepConcluded = pipeF2?.status === 'concluido' || (pipeF2?.status === 'em_andamento' && phase.ordem < (pipeF2.etapa_atual || 1));
+                const isStepConcluded = normF2St === 'concluido' || normF2St === 'na' || (!normF2St && pipeF2?.status === 'concluido');
+                const isStepInProg = normF2St === 'em_andamento' || (!normF2St && pipeF2?.status === 'em_andamento');
 
                 if (principalId === member.id) {
                   principaisCount++;
                   if (isStepConcluded) {
                     concluidasCount++;
-                  } else if (pipeF2?.etapa_atual === phase.ordem && pipeF2?.status === 'em_andamento') {
+                  } else if (isStepInProg) {
                     emAndamentoCount++;
                   }
                 }
@@ -452,8 +458,10 @@ export default function Dashboard() {
               });
             }
 
-            // Fase 3: Governança (12 meses x 1 etapa no ano corrente)
-            const f3Phases = allPhases.filter(p => p.grupo_fase === 'fase_3');
+            // Fase 3: Governança (12 meses x módulo único no ano corrente)
+            const f3Phases = allPhases
+              .filter(p => p.grupo_fase === 'fase_3')
+              .filter(p => !p.regime || p.regime === 'geral' || p.regime === clientRegime);
             for (let month = 1; month <= 12; month++) {
               const pipeF3 = pipelinesData?.find(
                 p => p.client_id === client.id &&
@@ -461,6 +469,8 @@ export default function Dashboard() {
                      p.ano_referencia === currentYear &&
                      p.mes_referencia === month
               );
+              const rawF3St = pipeF3?.status_etapas?.['1'];
+              const normF3St = rawF3St ? normalizeStepStatus(rawF3St) : null;
 
               f3Phases.forEach(phase => {
                 const stepKey = String(phase.ordem);
@@ -475,13 +485,14 @@ export default function Dashboard() {
                   ? customResp.backup_id
                   : defAssign?.responsavel_backup_id;
 
-                const isStepConcluded = pipeF3?.status === 'concluido';
+                const isStepConcluded = normF3St === 'concluido' || normF3St === 'na' || (!normF3St && pipeF3?.status === 'concluido');
+                const isStepInProg = normF3St === 'em_andamento' || (!normF3St && pipeF3?.status === 'em_andamento');
 
                 if (principalId === member.id) {
                   principaisCount++;
                   if (isStepConcluded) {
                     concluidasCount++;
-                  } else if (pipeF3?.etapa_atual === phase.ordem && pipeF3?.status === 'em_andamento') {
+                  } else if (isStepInProg) {
                     emAndamentoCount++;
                   }
                 }

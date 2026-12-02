@@ -139,7 +139,7 @@ export default function WorkflowDetailModal({
     }
   };
 
-  // Filtragem dos logs para a etapa selecionada
+  // Filtragem dos logs para a etapa ou mês selecionado
   const filteredLogs = useMemo(() => {
     if (filterScope === 'todos') return logs;
 
@@ -151,22 +151,25 @@ export default function WorkflowDetailModal({
       const descLower = log.descricao?.toLowerCase() || '';
       const combined = `${titleLower} ${descLower}`;
 
-      // 1. Menção ao nome da etapa ou número da etapa
+      // Fases mensais (Fase 2 / 3): prioriza correspondência por mês/ano e módulo
+      if ((grupo === 'fase_2' || grupo === 'fase_3') && month) {
+        const yearRef = selectedYear || new Date().getFullYear();
+        const matchesMonthYear = combined.includes(`${month}/${yearRef}`) || combined.includes(`mês ${month}`);
+        if (!matchesMonthYear) return false;
+        if (grupo === 'fase_2') return combined.includes('plano de ação') || combined.includes('plano de acao');
+        return combined.includes('governança') || combined.includes('governanca') || combined.includes('auditoria');
+      }
+
+      // Fase 1: menção ao nome da etapa ou número da etapa
       if (phaseName && combined.includes(phaseName)) return true;
       if (combined.includes(stepLabel)) return true;
 
-      // 2. Palavras-chave específicas por etapa (Fase 1)
       if (grupo === 'fase_1') {
         if (phaseName.includes('outorga') && (combined.includes('outorga') || combined.includes('sped'))) return true;
         if (phaseName.includes('coleta') && combined.includes('coleta')) return true;
         if (phaseName.includes('as-is') && (combined.includes('as-is') || combined.includes('as is'))) return true;
         if (phaseName.includes('to-be') && (combined.includes('to-be') || combined.includes('to be'))) return true;
         if (combined.includes('diagnóstico')) return true;
-      }
-
-      // 3. Fases mensais (Fase 2 / 3)
-      if ((grupo === 'fase_2' || grupo === 'fase_3') && month) {
-        if (combined.includes(`${month}/${selectedYear || 2026}`) || combined.includes(`mês ${month}`)) return true;
       }
 
       return false;
@@ -215,26 +218,42 @@ export default function WorkflowDetailModal({
                grupo === 'fase_2' ? `Fase 2 — Plano de Ação (${monthObj?.nome || ''})` :
                `Fase 3 — Governança (${monthObj?.nome || ''})`}
             </span>
-            {currentPhase && (
+            {grupo === 'fase_1' && currentPhase ? (
               <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase bg-slate-900 text-white shadow-2xs">
                 Etapa {stepNum}: {currentPhase.nome}
+              </span>
+            ) : (
+              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase bg-slate-900 text-white shadow-2xs">
+                {monthObj?.nome || `Mês ${month}`}{selectedYear ? ` / ${selectedYear}` : ''}
               </span>
             )}
           </div>
           <h3 className="text-lg font-bold text-slate-900 mt-1.5 flex items-center justify-between gap-2">
             <span className="truncate">{client.razao_social}</span>
-            {currentPhase && (
+            {grupo === 'fase_1' && currentPhase ? (
               <span className="text-xs font-bold text-indigo-700 bg-indigo-50 px-3 py-1 rounded-xl border border-indigo-100 shrink-0">
                 {currentPhase.nome}
+              </span>
+            ) : (
+              <span className="text-xs font-bold text-indigo-700 bg-indigo-50 px-3 py-1 rounded-xl border border-indigo-100 shrink-0">
+                {monthObj?.sigla || `M${month}`}/{selectedYear || new Date().getFullYear()}
               </span>
             )}
           </h3>
           <p className="text-xs text-slate-500 mt-0.5">
-            Configure status, cronograma e anotações, ou consulte a trilha de auditoria para <strong className="text-slate-800">"{currentPhase?.nome || `Etapa ${stepNum}`}"</strong>.
+            {grupo === 'fase_1' ? (
+              <>
+                Configure status, cronograma e anotações, ou consulte a trilha de auditoria para <strong className="text-slate-800">"{currentPhase?.nome || `Etapa ${stepNum}`}"</strong>.
+              </>
+            ) : (
+              <>
+                Configure status, datas, responsáveis, caminho da rede e anotações para <strong className="text-slate-800">{monthObj?.nome || `Mês ${month}`}{selectedYear ? ` / ${selectedYear}` : ''}</strong>.
+              </>
+            )}
           </p>
         </div>
 
-        {/* Seletor de Etapas da Fase */}
+        {/* Seletor de Etapas da Fase (apenas Fase 1 — Diagnóstico) */}
         {grupo === 'fase_1' && (
           <div className="flex gap-1.5 overflow-x-auto pb-1 border-b border-slate-200 scrollbar-thin">
             {fasesDiagnostico.map((p, idx) => {
@@ -249,54 +268,6 @@ export default function WorkflowDetailModal({
                     "px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all flex items-center gap-1.5 cursor-pointer border",
                     isSelected
                       ? "bg-indigo-600 text-white border-indigo-600 shadow-xs"
-                      : "bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100"
-                  )}
-                >
-                  <span>{sNum}. {p.nome}</span>
-                </button>
-              );
-            })}
-          </div>
-        )}
-
-        {grupo === 'fase_2' && (
-          <div className="flex gap-1.5 pb-1 border-b border-slate-200">
-            {fasesPlanoAcao.map((p, idx) => {
-              const sNum = idx + 1;
-              const isSelected = stepNum === sNum;
-              return (
-                <button
-                  key={p.id || p.key}
-                  type="button"
-                  onClick={() => onSwitchStep(sNum)}
-                  className={cn(
-                    "px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all flex items-center gap-1.5 cursor-pointer border",
-                    isSelected
-                      ? "bg-blue-600 text-white border-blue-600 shadow-xs"
-                      : "bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100"
-                  )}
-                >
-                  <span>{sNum}. {p.nome}</span>
-                </button>
-              );
-            })}
-          </div>
-        )}
-
-        {grupo === 'fase_3' && (
-          <div className="flex gap-1.5 overflow-x-auto pb-1 border-b border-slate-200 scrollbar-thin">
-            {fasesGovernanca.map((p, idx) => {
-              const sNum = idx + 1;
-              const isSelected = stepNum === sNum;
-              return (
-                <button
-                  key={p.id || p.key}
-                  type="button"
-                  onClick={() => onSwitchStep(sNum)}
-                  className={cn(
-                    "px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all flex items-center gap-1.5 cursor-pointer border",
-                    isSelected
-                      ? "bg-emerald-600 text-white border-emerald-600 shadow-xs"
                       : "bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100"
                   )}
                 >
@@ -578,7 +549,9 @@ export default function WorkflowDetailModal({
                       : "bg-white text-slate-600 border-slate-200 hover:bg-slate-100"
                   )}
                 >
-                  Desta Etapa ({currentPhase?.nome ? currentPhase.nome.split(' ')[0] : `Etapa ${stepNum}`})
+                  {grupo === 'fase_1'
+                    ? `Desta Etapa (${currentPhase?.nome ? currentPhase.nome.split(' ')[0] : `Etapa ${stepNum}`})`
+                    : `Deste Mês (${monthObj?.sigla || `M${month}`}/${selectedYear || new Date().getFullYear()})`}
                 </button>
 
                 <button

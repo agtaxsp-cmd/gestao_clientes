@@ -55,8 +55,17 @@ export default function WorkflowAnalyticModal({
   }).length;
   const isFase1Concluido = f1Pipe?.status === 'concluido' || (totalF1Steps > 0 && f1DoneCount === totalF1Steps);
 
-  const f2DoneCount = MESES.filter(m => getMonthlyPipe('fase_2', m.id)?.status === 'concluido').length;
-  const f3DoneCount = MESES.filter(m => getMonthlyPipe('fase_3', m.id)?.status === 'concluido').length;
+  const getMonthlyStatus = (grupo: 'fase_2' | 'fase_3', month: number) => {
+    const p = getMonthlyPipe(grupo, month);
+    const raw = p?.status_etapas?.['1'];
+    if (raw) return normalizeStepStatus(raw);
+    if (p?.status === 'concluido') return 'concluido';
+    if (p?.status === 'em_andamento') return 'em_andamento';
+    return 'pendente';
+  };
+
+  const f2DoneCount = MESES.filter(m => getMonthlyStatus('fase_2', m.id) === 'concluido').length;
+  const f3DoneCount = MESES.filter(m => getMonthlyStatus('fase_3', m.id) === 'concluido').length;
 
   return (
     <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">
@@ -163,16 +172,26 @@ export default function WorkflowAnalyticModal({
             </div>
             <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-6 gap-2">
               {MESES.map(m => {
-                const p = getMonthlyPipe('fase_2', m.id);
-                const isDone = p?.status === 'concluido';
+                const st = getMonthlyStatus('fase_2', m.id);
+                const isDone = st === 'concluido';
+                const isProg = st === 'em_andamento';
+                const isNa = st === 'na';
                 return (
                   <div key={m.id} className={cn(
                     "p-2 rounded-xl border flex items-center justify-between text-xs",
                     isDone ? "bg-emerald-50 border-emerald-200 font-bold text-emerald-800" :
-                    p ? "bg-blue-50 border-blue-200 text-blue-800" : "bg-white border-slate-200 text-slate-500"
+                    isProg ? "bg-amber-50 border-amber-200 font-semibold text-amber-800" :
+                    isNa ? "bg-slate-100 border-slate-200 text-slate-400 line-through" :
+                    "bg-white border-slate-200 text-slate-500"
                   )}>
                     <span>{m.sigla}</span>
-                    {isDone ? <Check className="w-3.5 h-3.5 text-emerald-600 stroke-[3]" /> : <Clock className="w-3.5 h-3.5 text-slate-400" />}
+                    {isDone ? (
+                      <Check className="w-3.5 h-3.5 text-emerald-600 stroke-[3]" />
+                    ) : isNa ? (
+                      <Ban className="w-3.5 h-3.5 text-slate-400" />
+                    ) : (
+                      <Clock className={cn("w-3.5 h-3.5", isProg ? "text-amber-600" : "text-slate-400")} />
+                    )}
                   </div>
                 );
               })}
@@ -192,15 +211,28 @@ export default function WorkflowAnalyticModal({
             </div>
             <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-6 gap-2">
               {MESES.map(m => {
-                const p = getMonthlyPipe('fase_3', m.id);
-                const isDone = p?.status === 'concluido';
+                const st = getMonthlyStatus('fase_3', m.id);
+                const isDone = st === 'concluido';
+                const isProg = st === 'em_andamento';
+                const isNa = st === 'na';
                 return (
                   <div key={m.id} className={cn(
                     "p-2 rounded-xl border flex items-center justify-between text-xs",
-                    isDone ? "bg-emerald-50 border-emerald-200 font-bold text-emerald-800" : "bg-white border-slate-200 text-slate-500"
+                    isDone ? "bg-emerald-50 border-emerald-200 font-bold text-emerald-800" :
+                    isProg ? "bg-amber-50 border-amber-200 font-semibold text-amber-800" :
+                    isNa ? "bg-slate-100 border-slate-200 text-slate-400 line-through" :
+                    "bg-white border-slate-200 text-slate-500"
                   )}>
                     <span>{m.sigla}</span>
-                    {isDone ? <Check className="w-3.5 h-3.5 text-emerald-600 stroke-[3]" /> : <Lock className="w-3.5 h-3.5 text-slate-300" />}
+                    {isDone ? (
+                      <Check className="w-3.5 h-3.5 text-emerald-600 stroke-[3]" />
+                    ) : isNa ? (
+                      <Ban className="w-3.5 h-3.5 text-slate-400" />
+                    ) : isProg ? (
+                      <Clock className="w-3.5 h-3.5 text-amber-600" />
+                    ) : (
+                      <Lock className="w-3.5 h-3.5 text-slate-300" />
+                    )}
                   </div>
                 );
               })}

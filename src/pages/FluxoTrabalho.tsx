@@ -1,31 +1,31 @@
 import { useState, useEffect, useMemo } from 'react';
-import { 
-  Loader2, 
-  Compass, 
-  FileCheck, 
-  ShieldCheck, 
-  Search, 
-  Calendar, 
-  Building2, 
+import {
+  Loader2,
+  Compass,
+  FileCheck,
+  ShieldCheck,
+  Search,
+  Calendar,
+  Building2,
   RefreshCw,
-  GitMerge
+  CheckCircle2,
+  Clock,
+  AlertCircle,
+  Ban
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { logActivity } from '../lib/logger';
 import { useAuth } from '../contexts/AuthContext';
-import { 
-  WorkflowPipeline, 
-  Client, 
-  PipelineStatusEnum, 
-  WorkflowAssignment, 
-  WorkflowPhase, 
-  TeamMember, 
+import {
+  WorkflowPipeline,
+  Client,
+  PipelineStatusEnum,
+  WorkflowAssignment,
+  WorkflowPhase,
+  TeamMember,
   FaseGrupoEnum,
-  FaseTabEnum,
-  REGIMES_CONFIG,
   SEGMENTOS_POR_REGIME,
   getRegimeFromSegmento,
-  RegimeEnum,
   EtapaColorStatus,
   normalizeStepStatus,
   StepDates,
@@ -33,15 +33,37 @@ import {
   isActiveRecurringClient
 } from '../types';
 import { useLocation, useNavigate } from 'react-router-dom';
-import CompanyWorkflowCard from '../components/workflow/CompanyWorkflowCard';
+import { cn } from '../lib/utils';
 import WorkflowDetailModal from '../components/workflow/WorkflowDetailModal';
 import WorkflowAnalyticModal from '../components/workflow/WorkflowAnalyticModal';
+import {
+  DiagnosticoTableView,
+  MonthlyModuleTableView,
+  ScheduleTableView,
+  resolvePhase1StepStatus,
+  resolveMonthlyStatus
+} from '../components/workflow/RecurringModuleTables';
+import { MESES } from '../components/workflow/types';
+
+type ModuleTab = 'fase_1' | 'fase_2' | 'fase_3' | 'cronograma';
+
+const MODULE_TABS: {
+  id: ModuleTab;
+  label: string;
+  subtitle: string;
+  icon: typeof Compass;
+}[] = [
+  { id: 'fase_1', label: 'Diagnóstico', subtitle: 'Fase 1 • Etapas iniciais', icon: Compass },
+  { id: 'fase_2', label: 'Plano de Ação', subtitle: 'Fase 2 • Visão anual (12 meses)', icon: FileCheck },
+  { id: 'fase_3', label: 'Governança', subtitle: 'Fase 3 • Visão anual (12 meses)', icon: ShieldCheck },
+  { id: 'cronograma', label: 'Cronograma', subtitle: 'Marcos AS-IS, TO-BE e escopo', icon: Calendar }
+];
 
 export default function FluxoTrabalho() {
   const { getUserName } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
-  
+
   // Dados principais
   const [clients, setClients] = useState<Client[]>([]);
   const [phases, setPhases] = useState<WorkflowPhase[]>([]);
@@ -49,8 +71,10 @@ export default function FluxoTrabalho() {
   const [members, setMembers] = useState<TeamMember[]>([]);
   const [pipelines, setPipelines] = useState<WorkflowPipeline[]>([]);
   const [loading, setLoading] = useState(true);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  // Filtros
+  // Módulo ativo no topo e filtros
+  const [activeModule, setActiveModule] = useState<ModuleTab>('fase_1');
   const [selectedYear, setSelectedYear] = useState<number>(new Date().getFullYear());
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedRegime, setSelectedRegime] = useState<string>('todos');
@@ -75,13 +99,9 @@ export default function FluxoTrabalho() {
   const [detailModalStatus, setDetailModalStatus] = useState<EtapaColorStatus>('pendente');
   const [savingDetail, setSavingDetail] = useState(false);
 
-  // Controle de abas ativas por cliente
-  const [clientActiveTabs, setClientActiveTabs] = useState<Record<string, FaseTabEnum>>({});
-
-  // Modal Visão Analítica Completa (Deep Dive)
+  // Modal Visão Analítica Completa
   const [analyticClient, setAnalyticClient] = useState<Client | null>(null);
 
-  // Sanitizar data para o ano do banner
   const sanitizeDateYear = (d?: unknown, targetYear = selectedYear): string | null => {
     if (!d || typeof d !== 'string') return null;
     const trimmed = d.trim();
@@ -101,49 +121,42 @@ export default function FluxoTrabalho() {
   // ────────────────────────────────────────────────
   const fetchData = async (isSilent = false) => {
     try {
-      if (!isSilent) setLoading(true);
+      if (!isSilent) {
+        setLoading(true);
+        setErrorMsg(null);
+      }
 
-      // 1. Fases
-      const { data: phasesData, error: phaseErr } = await supabase
-        .from('workflow_phases')
-        .select('*')
-        .order('ordem', { ascending: true });
+      const [
+        { data: phasesData, error: phaseErr },
+        { data: clientsData, error: clientErr },
+        { data: membersData, error: memErr },
+        { data: assignData, error: assErr },
+        { data: pipeData, error: pipeErr }
+      ] = await Promise.all([
+        supabase.from('workflow_phases').select('*').order('ordem', { ascending: true }),
+        supabase.from('clients').select('*').order('razao_social'),
+        supabase.from('team_members').select('*').order('nome'),
+        supabase
+          .from('workflow_assignments')
+          .select('*, responsavel_principal:team_members!responsavel_principal_id(*), responsavel_backup:team_members!responsavel_backup_id(*)'),
+        supabase.from('workflow_pipelines').select('*')
+      ]);
+
       if (phaseErr) console.error('Erro ao buscar fases:', phaseErr);
-      setPhases(phasesData || []);
-
-      // 2. Clientes
-      const { data: clientsData, error: clientErr } = await supabase
-        .from('clients')
-        .select('*')
-        .order('razao_social');
       if (clientErr) throw clientErr;
-      setClients(clientsData || []);
-
-      // 3. Membros
-      const { data: membersData, error: memErr } = await supabase
-        .from('team_members')
-        .select('*')
-        .order('nome');
       if (memErr) console.error('Erro ao carregar membros:', memErr);
-      setMembers(membersData || []);
-
-      // 4. Atribuições globais
-      const { data: assignData, error: assErr } = await supabase
-        .from('workflow_assignments')
-        .select('*, responsavel_principal:team_members!responsavel_principal_id(*), responsavel_backup:team_members!responsavel_backup_id(*)');
       if (assErr) console.error('Erro ao carregar responsáveis:', assErr);
-      setAssignments(assignData || []);
-
-      // 5. Pipelines existentes
-      const { data: pipeData, error: pipeErr } = await supabase
-        .from('workflow_pipelines')
-        .select('*');
       if (pipeErr) throw pipeErr;
-      setPipelines(pipeData || []);
 
+      setPhases(phasesData || []);
+      setClients(clientsData || []);
+      setMembers(membersData || []);
+      setAssignments(assignData || []);
+      setPipelines(pipeData || []);
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err);
       console.error('Erro ao carregar fluxos de trabalho:', message);
+      if (!isSilent) setErrorMsg('Não foi possível carregar os dados do módulo Cliente Recorrente.');
     } finally {
       if (!isSilent) setLoading(false);
     }
@@ -153,54 +166,62 @@ export default function FluxoTrabalho() {
     fetchData();
   }, []);
 
-  // Efeito para abrir modal da etapa vindo das Notificações / Atribuídas a Mim
-  useEffect(() => {
-    if (loading || clients.length === 0) return;
-
-    const locState = location.state as {
-      clientId?: string;
-      grupo?: FaseGrupoEnum;
-      stepNum?: number;
-      month?: number | null;
-    } | null;
-
-    if (locState?.clientId && locState?.grupo) {
-      const targetClient = clients.find(c => c.id === locState.clientId);
-      if (targetClient) {
-        openDetailModal(
-          targetClient,
-          locState.grupo,
-          locState.stepNum || 1,
-          locState.month
-        );
-        // Limpa o state para não reabrir em navegações futuras
-        navigate(location.pathname, { replace: true, state: {} });
-      }
-    }
-  }, [loading, clients, location.state]);
-
   // Fases agrupadas
+  const sortPhasesDeterministic = (list: WorkflowPhase[]) => {
+    return [...list].sort((a, b) => {
+      if (a.ordem !== b.ordem) return a.ordem - b.ordem;
+      const aProc = a.nome.toUpperCase().includes('PROCESSAMENTO') ? 0 : 1;
+      const bProc = b.nome.toUpperCase().includes('PROCESSAMENTO') ? 0 : 1;
+      if (aProc !== bProc) return aProc - bProc;
+      return a.nome.localeCompare(b.nome);
+    });
+  };
+
   const fasesDiagnostico = useMemo(() => {
-    return phases.filter(p => p.grupo_fase === 'fase_1').sort((a, b) => a.ordem - b.ordem);
+    return sortPhasesDeterministic(phases.filter(p => p.grupo_fase === 'fase_1'));
   }, [phases]);
 
   const fasesPlanoAcao = useMemo(() => {
-    return phases.filter(p => p.grupo_fase === 'fase_2').sort((a, b) => a.ordem - b.ordem);
+    return sortPhasesDeterministic(phases.filter(p => p.grupo_fase === 'fase_2'));
   }, [phases]);
 
   const fasesGovernanca = useMemo(() => {
-    return phases.filter(p => p.grupo_fase === 'fase_3').sort((a, b) => a.ordem - b.ordem);
+    return sortPhasesDeterministic(phases.filter(p => p.grupo_fase === 'fase_3'));
   }, [phases]);
 
+  const getClientPhasesForGroup = (client: Client, grupo: FaseGrupoEnum) => {
+    const cRegime = client.regime || getRegimeFromSegmento(client.segmento);
+    const targetPhases = grupo === 'fase_1' ? fasesDiagnostico : grupo === 'fase_2' ? fasesPlanoAcao : fasesGovernanca;
+    return targetPhases.filter(p => !p.regime || p.regime === 'geral' || p.regime === cRegime);
+  };
 
-  // Clientes filtrados por Busca, Regime, Segmento e Tipo de Contrato (Apenas Recorrentes Ativos)
+  // Colunas canônicas para a tabela Diagnóstico (Fase 1)
+  const diagnosticoStageColumns = useMemo(() => {
+    const preferredRegime = selectedRegime !== 'todos' ? selectedRegime : 'regular';
+    const preferred = fasesDiagnostico.filter(
+      p => !p.regime || p.regime === 'geral' || p.regime === preferredRegime
+    );
+    const orderedNames: string[] = [];
+    const seen = new Set<string>();
+
+    [...preferred, ...fasesDiagnostico].forEach((p) => {
+      const norm = p.nome.trim().toUpperCase();
+      if (!seen.has(norm)) {
+        seen.add(norm);
+        orderedNames.push(p.nome.trim());
+      }
+    });
+
+    return orderedNames;
+  }, [fasesDiagnostico, selectedRegime]);
+
+  // Clientes filtrados (Apenas Recorrentes Ativos)
   const filteredClients = useMemo(() => {
     return clients.filter(c => {
-      // Empresas em POC ou Arquivadas ficam restritas aos seus respectivos módulos
       if (!isActiveRecurringClient(c)) return false;
 
       const searchLower = searchTerm.toLowerCase();
-      const matchesSearch = 
+      const matchesSearch =
         c.razao_social.toLowerCase().includes(searchLower) ||
         c.cnpj.includes(searchTerm) ||
         (c.nome_grupo && c.nome_grupo.toLowerCase().includes(searchLower)) ||
@@ -214,269 +235,125 @@ export default function FluxoTrabalho() {
     });
   }, [clients, searchTerm, selectedRegime, selectedSegment]);
 
-  // ────────────────────────────────────────────────
-  // Operações de Avanço e Retorno
-  // ────────────────────────────────────────────────
+  // Efeito para abrir módulo e modal da etapa vindo das Notificações / Atribuídas a Mim
+  useEffect(() => {
+    if (loading || clients.length === 0) return;
 
-  // Avançar Etapa na Fase 1 (Diagnóstico)
-  const handleAdvanceFase1 = async (client: Client, currentPipe?: WorkflowPipeline) => {
-    try {
-      const clientPhases = getClientPhasesForGroup(client, 'fase_1');
-      const totalSteps = clientPhases.length || 7;
-      let pipe = currentPipe;
+    const locState = location.state as {
+      clientId?: string;
+      grupo?: FaseGrupoEnum;
+      stepNum?: number;
+      month?: number | null;
+    } | null;
 
-      if (!pipe) {
-        const { data: newPipe, error: insErr } = await supabase
-          .from('workflow_pipelines')
-          .insert({
-            client_id: client.id,
-            fase_grupo: 'fase_1',
-            status: 'em_andamento',
-            etapa_atual: 2,
-            mensagem_info: `Em andamento na etapa 2: ${clientPhases[1]?.nome || ''}`,
-            mes_referencia: null
-          })
-          .select()
-          .single();
-
-        if (insErr) throw insErr;
-        pipe = newPipe;
-      } else {
-        if (pipe.etapa_atual >= totalSteps) {
-          // Já está na última etapa; o status agora é controlado individualmente por clique na etapa
-          return;
+    if (locState?.clientId && locState?.grupo) {
+      const targetClient = clients.find(c => c.id === locState.clientId);
+      if (targetClient) {
+        if (locState.grupo === 'fase_1' || locState.grupo === 'fase_2' || locState.grupo === 'fase_3') {
+          setActiveModule(locState.grupo);
         }
-        const nextStep = Math.min(pipe.etapa_atual + 1, totalSteps);
-        const nextMsg = `Em andamento na etapa ${nextStep}: ${clientPhases[nextStep - 1]?.nome || ''}`;
-
-        const { error: upErr } = await supabase
-          .from('workflow_pipelines')
-          .update({
-            etapa_atual: nextStep,
-            mensagem_info: nextMsg,
-            updated_at: new Date().toISOString()
-          })
-          .eq('id', pipe.id);
-
-        if (upErr) throw upErr;
+        const resolvedStep = locState.grupo === 'fase_1' ? (locState.stepNum || 1) : 1;
+        openDetailModal(
+          targetClient,
+          locState.grupo,
+          resolvedStep,
+          locState.month
+        );
+        navigate(location.pathname, { replace: true, state: {} });
       }
-
-      await logActivity({
-        titulo: 'Avanço no Diagnóstico',
-        descricao: `Etapa avançada para ${currentPipe ? Math.min(currentPipe.etapa_atual + 1, totalSteps) : 2} no fluxo de Diagnóstico de ${client.razao_social}`,
-        tipo_log: 'info',
-        client_id: client.id,
-        usuario_nome: getUserName()
-      });
-
-      fetchData(true);
-    } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : String(err);
-      alert('Erro ao avançar etapa: ' + message);
     }
-  };
-
-  // Retornar Etapa na Fase 1
-  const handleRegressFase1 = async (client: Client, pipe: WorkflowPipeline) => {
-    if (pipe.etapa_atual <= 1 && pipe.status !== 'concluido') return;
-    try {
-      const clientPhases = getClientPhasesForGroup(client, 'fase_1');
-      const prevStep = pipe.status === 'concluido' ? pipe.etapa_atual : Math.max(1, pipe.etapa_atual - 1);
-      const prevStatus: PipelineStatusEnum = prevStep === 1 ? 'iniciado' : 'em_andamento';
-      const prevMsg = `Retornado para a etapa ${prevStep}: ${clientPhases[prevStep - 1]?.nome || ''}`;
-
-      const { error: upErr } = await supabase
-        .from('workflow_pipelines')
-        .update({
-          etapa_atual: prevStep,
-          status: prevStatus,
-          mensagem_info: prevMsg,
-          updated_at: new Date().toISOString()
-        })
-        .eq('id', pipe.id);
-
-      if (upErr) throw upErr;
-
-      await logActivity({
-        titulo: 'Retorno no Diagnóstico',
-        descricao: `Etapa retornada para ${prevStep} no Diagnóstico de ${client.razao_social}`,
-        tipo_log: 'sync',
-        client_id: client.id,
-        usuario_nome: getUserName()
-      });
-
-      fetchData(true);
-    } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : String(err);
-      alert('Erro ao retornar etapa: ' + message);
-    }
-  };
-
-  // Avançar / Atualizar Status em Fluxos Mensais (Fase 2 ou Fase 3)
-  const handleAdvanceMonthlyFlow = async (
-    client: Client, 
-    grupo: 'fase_2' | 'fase_3', 
-    month: number, 
-    year: number
-  ) => {
-    try {
-      const pipe = pipelines.find(
-        p => p.client_id === client.id &&
-             p.fase_grupo === grupo &&
-             p.ano_referencia === year &&
-             p.mes_referencia === month
-      );
-      const maxSteps = grupo === 'fase_2' ? (fasesPlanoAcao.length || 2) : (fasesGovernanca.length || 1);
-
-      if (!pipe) {
-        const stepName = grupo === 'fase_2' ? (fasesPlanoAcao[0]?.nome || 'ELABORAR') : (fasesGovernanca[0]?.nome || 'AUDITORIA');
-        const { error: insErr } = await supabase
-          .from('workflow_pipelines')
-          .insert({
-            client_id: client.id,
-            fase_grupo: grupo,
-            ano_referencia: year,
-            mes_referencia: month,
-            etapa_atual: 1,
-            status: maxSteps === 1 ? 'concluido' : 'em_andamento',
-            mensagem_info: maxSteps === 1 ? `${stepName} concluída` : `Em andamento: ${stepName}`
-          });
-
-        if (insErr) throw insErr;
-      } else {
-        let nextStep = pipe.etapa_atual + 1;
-        let nextStatus: PipelineStatusEnum = 'em_andamento';
-        let nextMsg = '';
-
-        if (pipe.status === 'concluido') {
-          nextStep = 1;
-          nextStatus = 'em_andamento';
-          nextMsg = `Reiniciado para etapa 1 (${grupo === 'fase_2' ? 'ELABORAR' : 'AUDITORIA'})`;
-        } else if (nextStep > maxSteps) {
-          nextStep = maxSteps;
-          nextStatus = 'concluido';
-          nextMsg = `Mês ${month}/${year} concluído com sucesso`;
-        } else {
-          const stepObj = grupo === 'fase_2' ? fasesPlanoAcao[nextStep - 1] : fasesGovernanca[nextStep - 1];
-          nextMsg = `Em andamento na etapa ${nextStep}: ${stepObj?.nome || ''}`;
-        }
-
-        const { error: upErr } = await supabase
-          .from('workflow_pipelines')
-          .update({
-            etapa_atual: nextStep,
-            status: nextStatus,
-            mensagem_info: nextMsg,
-            updated_at: new Date().toISOString()
-          })
-          .eq('id', pipe.id);
-
-        if (upErr) throw upErr;
-      }
-
-      await logActivity({
-        titulo: `Atualização ${grupo === 'fase_2' ? 'Plano de Ação' : 'Governança'}`,
-        descricao: `Status do mês ${month}/${year} atualizado para ${client.razao_social}`,
-        tipo_log: 'info',
-        client_id: client.id,
-        usuario_nome: getUserName()
-      });
-
-      fetchData(true);
-    } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : String(err);
-      alert('Erro ao atualizar fluxo mensal: ' + message);
-    }
-  };
-
-  const getClientPhasesForGroup = (client: Client, grupo: FaseGrupoEnum) => {
-    const cRegime = client.regime || getRegimeFromSegmento(client.segmento);
-    const targetPhases = grupo === 'fase_1' ? fasesDiagnostico : grupo === 'fase_2' ? fasesPlanoAcao : fasesGovernanca;
-    return targetPhases.filter(p => !p.regime || p.regime === 'geral' || p.regime === cRegime);
-  };
+  }, [loading, clients, location.state]);
 
   // ────────────────────────────────────────────────
   // Modal de Detalhes da Etapa / Mês
   // ────────────────────────────────────────────────
   const openDetailModal = (
-    client: Client, 
-    grupo: FaseGrupoEnum, 
-    stepNum: number, 
+    client: Client,
+    grupo: FaseGrupoEnum,
+    stepNum: number,
     month?: number | null
   ) => {
     try {
+      const effectiveStepNum = grupo === 'fase_1' ? stepNum : 1;
       let pipe: WorkflowPipeline | undefined;
       if (grupo === 'fase_1') {
         pipe = pipelines.find(p => p.client_id === client.id && p.fase_grupo === 'fase_1');
       } else {
         pipe = pipelines.find(
-          p => p.client_id === client.id &&
-               p.fase_grupo === grupo &&
-               p.ano_referencia === selectedYear &&
-               p.mes_referencia === (month || 1)
+          p =>
+            p.client_id === client.id &&
+            p.fase_grupo === grupo &&
+            p.ano_referencia === selectedYear &&
+            p.mes_referencia === (month || 1)
         );
       }
 
       setDetailModalClient(client);
       setDetailModalGroup(grupo);
-      setDetailModalStepNum(stepNum);
+      setDetailModalStepNum(effectiveStepNum);
       setDetailModalMonth(month ?? null);
       setDetailModalPipe(pipe || null);
 
-      const stepKey = String(stepNum);
-      const path = pipe?.caminhos_rede_etapas?.[stepKey] || (stepNum === 1 ? (pipe?.caminho_rede || '') : '');
+      const stepKey = String(effectiveStepNum);
+      const path = pipe?.caminhos_rede_etapas?.[stepKey] || (effectiveStepNum === 1 ? (pipe?.caminho_rede || '') : '');
       const notes = pipe?.observacoes_etapas?.[stepKey] || '';
 
       const clientPhases = getClientPhasesForGroup(client, grupo);
-      const phaseKey = clientPhases[stepNum - 1]?.key || '';
+      const phaseKey = clientPhases[effectiveStepNum - 1]?.key || '';
 
       const defaultAssign = assignments.find(a => a.fase_fluxo === phaseKey);
       const custom = pipe?.responsaveis_etapas?.[stepKey];
 
-      const principalId = (custom && custom.principal_id !== undefined)
-        ? (custom.principal_id || '')
-        : (defaultAssign?.responsavel_principal_id || '');
+      const principalId =
+        custom && custom.principal_id !== undefined
+          ? custom.principal_id || ''
+          : defaultAssign?.responsavel_principal_id || '';
 
-      const backupId = (custom && custom.backup_id !== undefined)
-        ? (custom.backup_id || '')
-        : (defaultAssign?.responsavel_backup_id || '');
+      const backupId =
+        custom && custom.backup_id !== undefined
+          ? custom.backup_id || ''
+          : defaultAssign?.responsavel_backup_id || '';
 
       setDetailModalPath(path);
       setDetailModalNotes(notes);
       setDetailModalPrincipalId(principalId);
       setDetailModalBackupId(backupId);
 
-      // Carregar datas e múltiplos responsáveis
-      const initialStartAsIs = sanitizeDateYear(pipe?.start_as_is || pipe?.datas_etapas?.['5']?.data_inicio || pipe?.datas_etapas?.['5']?.data_fim) || '';
-      const initialStartToBe = sanitizeDateYear(pipe?.start_to_be || pipe?.datas_etapas?.['7']?.data_inicio || pipe?.datas_etapas?.['7']?.data_fim) || '';
+      const initialStartAsIs =
+        sanitizeDateYear(
+          pipe?.start_as_is || pipe?.datas_etapas?.['5']?.data_inicio || pipe?.datas_etapas?.['5']?.data_fim
+        ) || '';
+      const initialStartToBe =
+        sanitizeDateYear(
+          pipe?.start_to_be || pipe?.datas_etapas?.['7']?.data_inicio || pipe?.datas_etapas?.['7']?.data_fim
+        ) || '';
 
       const stepDates = pipe?.datas_etapas?.[stepKey];
       let startDate = sanitizeDateYear(stepDates?.data_inicio) || '';
       let endDate = sanitizeDateYear(stepDates?.data_fim) || '';
 
       if (grupo === 'fase_1') {
-        if (stepNum === 5 && !startDate) startDate = initialStartAsIs;
-        if (stepNum === 7 && !startDate) startDate = initialStartToBe;
+        if (effectiveStepNum === 5 && !startDate) startDate = initialStartAsIs;
+        if (effectiveStepNum === 7 && !startDate) startDate = initialStartToBe;
       }
 
       setDetailModalStartDate(startDate);
       setDetailModalEndDate(endDate);
       setDetailModalStartAsIs(initialStartAsIs);
       setDetailModalStartToBe(initialStartToBe);
-      
+
       const rawMultiples = pipe?.responsaveis_multiplos_etapas?.[stepKey];
       setDetailModalSelectedMemberIds(Array.isArray(rawMultiples) ? rawMultiples : []);
 
-      const savedStatus = pipe?.status_etapas?.[stepKey];
-      const normSaved = savedStatus ? normalizeStepStatus(savedStatus) : null;
-      const initialStatus = normSaved === 'na'
-        ? 'na'
-        : (normSaved || (pipe?.etapa_atual === stepNum ? 'em_andamento' : 'pendente'));
+      const initialStatus: EtapaColorStatus =
+        grupo === 'fase_1'
+          ? resolvePhase1StepStatus(pipe, effectiveStepNum)
+          : resolveMonthlyStatus(pipe);
       setDetailModalStatus(initialStatus);
 
       setDetailModalOpen(true);
     } catch (err) {
-      console.error('Erro ao abrir modal de detalhes da etapa:', err);
+      console.error('Erro ao abrir modal de detalhes:', err);
     }
   };
 
@@ -486,7 +363,9 @@ export default function FluxoTrabalho() {
       setDetailModalStepNum(stepNum);
 
       const stepKey = String(stepNum);
-      const path = detailModalPipe?.caminhos_rede_etapas?.[stepKey] || (stepNum === 1 ? (detailModalPipe?.caminho_rede || '') : '');
+      const path =
+        detailModalPipe?.caminhos_rede_etapas?.[stepKey] ||
+        (stepNum === 1 ? detailModalPipe?.caminho_rede || '' : '');
       const notes = detailModalPipe?.observacoes_etapas?.[stepKey] || '';
 
       const clientPhases = getClientPhasesForGroup(detailModalClient, detailModalGroup);
@@ -495,21 +374,35 @@ export default function FluxoTrabalho() {
       const defaultAssign = assignments.find(a => a.fase_fluxo === phaseKey);
       const custom = detailModalPipe?.responsaveis_etapas?.[stepKey];
 
-      const principalId = (custom && custom.principal_id !== undefined)
-        ? (custom.principal_id || '')
-        : (defaultAssign?.responsavel_principal_id || '');
+      const principalId =
+        custom && custom.principal_id !== undefined
+          ? custom.principal_id || ''
+          : defaultAssign?.responsavel_principal_id || '';
 
-      const backupId = (custom && custom.backup_id !== undefined)
-        ? (custom.backup_id || '')
-        : (defaultAssign?.responsavel_backup_id || '');
+      const backupId =
+        custom && custom.backup_id !== undefined
+          ? custom.backup_id || ''
+          : defaultAssign?.responsavel_backup_id || '';
 
       setDetailModalPath(path);
       setDetailModalNotes(notes);
       setDetailModalPrincipalId(principalId);
       setDetailModalBackupId(backupId);
 
-      const initialStartAsIs = sanitizeDateYear(detailModalPipe?.start_as_is || detailModalPipe?.datas_etapas?.['5']?.data_inicio || detailModalPipe?.datas_etapas?.['5']?.data_fim || detailModalStartAsIs) || '';
-      const initialStartToBe = sanitizeDateYear(detailModalPipe?.start_to_be || detailModalPipe?.datas_etapas?.['7']?.data_inicio || detailModalPipe?.datas_etapas?.['7']?.data_fim || detailModalStartToBe) || '';
+      const initialStartAsIs =
+        sanitizeDateYear(
+          detailModalPipe?.start_as_is ||
+            detailModalPipe?.datas_etapas?.['5']?.data_inicio ||
+            detailModalPipe?.datas_etapas?.['5']?.data_fim ||
+            detailModalStartAsIs
+        ) || '';
+      const initialStartToBe =
+        sanitizeDateYear(
+          detailModalPipe?.start_to_be ||
+            detailModalPipe?.datas_etapas?.['7']?.data_inicio ||
+            detailModalPipe?.datas_etapas?.['7']?.data_fim ||
+            detailModalStartToBe
+        ) || '';
 
       const stepDates = detailModalPipe?.datas_etapas?.[stepKey];
       let startDate = sanitizeDateYear(stepDates?.data_inicio) || '';
@@ -522,16 +415,14 @@ export default function FluxoTrabalho() {
 
       setDetailModalStartDate(startDate);
       setDetailModalEndDate(endDate);
-      
+
       const rawMultiples = detailModalPipe?.responsaveis_multiplos_etapas?.[stepKey];
       setDetailModalSelectedMemberIds(Array.isArray(rawMultiples) ? rawMultiples : []);
 
-      const savedStatusSwitch = detailModalPipe?.status_etapas?.[stepKey];
-      const normSavedSwitch = savedStatusSwitch ? normalizeStepStatus(savedStatusSwitch) : null;
-      const currentEtapaNum = detailModalPipe?.etapa_atual || 1;
-      const initialStatus = normSavedSwitch === 'na'
-        ? 'na'
-        : (normSavedSwitch || (currentEtapaNum === stepNum ? 'em_andamento' : 'pendente'));
+      const initialStatus: EtapaColorStatus =
+        detailModalGroup === 'fase_1'
+          ? resolvePhase1StepStatus(detailModalPipe, stepNum)
+          : resolveMonthlyStatus(detailModalPipe);
       setDetailModalStatus(initialStatus);
     } catch (err) {
       console.error('Erro ao trocar etapa no modal:', err);
@@ -542,8 +433,8 @@ export default function FluxoTrabalho() {
     if (!detailModalClient) return;
     try {
       setSavingDetail(true);
-      const stepKey = String(detailModalStepNum);
-
+      const stepNum = detailModalGroup === 'fase_1' ? detailModalStepNum : 1;
+      const stepKey = String(stepNum);
       let targetPipe = detailModalPipe;
 
       const cleanStartDate = sanitizeDateYear(detailModalStartDate);
@@ -564,13 +455,13 @@ export default function FluxoTrabalho() {
       let finalStartToBe = cleanStartToBe;
 
       if (detailModalGroup === 'fase_1') {
-        if (detailModalStepNum === 5 && cleanStartDate) {
+        if (stepNum === 5 && cleanStartDate) {
           finalStartAsIs = cleanStartDate;
         } else if (!finalStartAsIs && updatedDatas['5']?.data_inicio) {
           finalStartAsIs = sanitizeDateYear(updatedDatas['5'].data_inicio);
         }
 
-        if (detailModalStepNum === 7 && cleanStartDate) {
+        if (stepNum === 7 && cleanStartDate) {
           finalStartToBe = cleanStartDate;
         } else if (!finalStartToBe && updatedDatas['7']?.data_inicio) {
           finalStartToBe = sanitizeDateYear(updatedDatas['7'].data_inicio);
@@ -590,28 +481,74 @@ export default function FluxoTrabalho() {
         }
       }
 
-      if (!targetPipe) {
-        let initialEtapa = detailModalStepNum;
-        let initialStatusPipe: PipelineStatusEnum = 'em_andamento';
-        let initialMsg = `Em andamento na etapa ${detailModalStepNum}`;
+      const normDetailStatus = normalizeStepStatus(detailModalStatus);
+      const currentStatuses = targetPipe?.status_etapas || {};
+      const updatedStatuses: Record<string, EtapaColorStatus> = {
+        ...currentStatuses,
+        [stepKey]: normDetailStatus
+      };
 
-        if (detailModalGroup === 'fase_1') {
-          const clientPhases = getClientPhasesForGroup(detailModalClient, 'fase_1');
-          const totalFaseSteps = clientPhases.length || 7;
-          if (detailModalStatus === 'concluido') {
-            if (detailModalStepNum >= totalFaseSteps) {
-              initialEtapa = totalFaseSteps;
-              initialStatusPipe = 'concluido';
-              initialMsg = 'Diagnóstico finalizado com sucesso!';
-            } else {
-              initialEtapa = detailModalStepNum + 1;
-              initialMsg = `Em andamento na etapa ${initialEtapa}: ${clientPhases[initialEtapa - 1]?.nome || ''}`;
-            }
-          } else {
-            initialMsg = `Em andamento na etapa ${detailModalStepNum}: ${clientPhases[detailModalStepNum - 1]?.nome || ''}`;
+      let newEtapaAtual = targetPipe?.etapa_atual || stepNum;
+      let newPipeStatus: PipelineStatusEnum = targetPipe?.status || 'em_andamento';
+      let newMsg = targetPipe?.mensagem_info || '';
+
+      if (detailModalGroup === 'fase_1') {
+        const clientPhases = getClientPhasesForGroup(detailModalClient, 'fase_1');
+        const totalFaseSteps = clientPhases.length || 7;
+
+        let allDone = true;
+        let activeStep = 0;
+        let firstPending = 0;
+
+        for (let s = 1; s <= totalFaseSteps; s++) {
+          const st = updatedStatuses[String(s)];
+          const norm = st ? normalizeStepStatus(st) : null;
+          if (norm === 'em_andamento') {
+            activeStep = s;
+            allDone = false;
+          } else if (!norm || norm === 'pendente') {
+            allDone = false;
+            if (firstPending === 0) firstPending = s;
+          } else if (norm !== 'concluido' && norm !== 'na') {
+            allDone = false;
           }
         }
 
+        if (allDone && totalFaseSteps > 0) {
+          newEtapaAtual = totalFaseSteps;
+          newPipeStatus = 'concluido';
+          newMsg = 'Diagnóstico finalizado com sucesso!';
+        } else {
+          newPipeStatus = 'em_andamento';
+          if (activeStep > 0) {
+            newEtapaAtual = activeStep;
+          } else if (firstPending > 0) {
+            newEtapaAtual = firstPending;
+          } else {
+            newEtapaAtual = Math.min(totalFaseSteps, Math.max(1, targetPipe?.etapa_atual || stepNum));
+          }
+          const currentPhaseName = clientPhases[newEtapaAtual - 1]?.nome || '';
+          newMsg = `Em andamento na etapa ${newEtapaAtual}: ${currentPhaseName}`;
+        }
+      } else {
+        const moduleName = detailModalGroup === 'fase_2' ? 'Plano de Ação' : 'Governança';
+        newEtapaAtual = 1;
+        if (normDetailStatus === 'concluido') {
+          newPipeStatus = 'concluido';
+          newMsg = `${moduleName} concluído`;
+        } else if (normDetailStatus === 'em_andamento') {
+          newPipeStatus = 'em_andamento';
+          newMsg = `${moduleName} em andamento`;
+        } else if (normDetailStatus === 'na') {
+          newPipeStatus = 'iniciado';
+          newMsg = 'Não se aplica';
+        } else {
+          newPipeStatus = 'iniciado';
+          newMsg = 'Pendente';
+        }
+      }
+
+      if (!targetPipe) {
         const { data: newPipe, error: insErr } = await supabase
           .from('workflow_pipelines')
           .insert({
@@ -619,9 +556,10 @@ export default function FluxoTrabalho() {
             fase_grupo: detailModalGroup,
             ano_referencia: detailModalGroup === 'fase_1' ? null : selectedYear,
             mes_referencia: detailModalGroup === 'fase_1' ? null : (detailModalMonth || 1),
-            etapa_atual: initialEtapa,
-            status: initialStatusPipe,
-            mensagem_info: initialMsg,
+            etapa_atual: newEtapaAtual,
+            status: newPipeStatus,
+            mensagem_info: newMsg,
+            caminho_rede: detailModalPath,
             caminhos_rede_etapas: { [stepKey]: detailModalPath },
             observacoes_etapas: { [stepKey]: detailModalNotes },
             responsaveis_etapas: {
@@ -636,9 +574,7 @@ export default function FluxoTrabalho() {
             responsaveis_multiplos_etapas: {
               [stepKey]: detailModalSelectedMemberIds
             },
-            status_etapas: {
-              [stepKey]: detailModalStatus
-            }
+            status_etapas: updatedStatuses
           })
           .select()
           .single();
@@ -646,79 +582,19 @@ export default function FluxoTrabalho() {
         if (insErr) throw insErr;
         targetPipe = newPipe;
       } else {
-        const currentPaths = targetPipe.caminhos_rede_etapas || {};
-        const updatedPaths = { ...currentPaths, [stepKey]: detailModalPath };
-
-        const currentNotes = targetPipe.observacoes_etapas || {};
-        const updatedNotes = { ...currentNotes, [stepKey]: detailModalNotes };
-
-        const currentResps = targetPipe.responsaveis_etapas || {};
+        const updatedPaths = { ...(targetPipe.caminhos_rede_etapas || {}), [stepKey]: detailModalPath };
+        const updatedNotes = { ...(targetPipe.observacoes_etapas || {}), [stepKey]: detailModalNotes };
         const updatedResps = {
-          ...currentResps,
+          ...(targetPipe.responsaveis_etapas || {}),
           [stepKey]: {
             principal_id: detailModalPrincipalId || null,
             backup_id: detailModalBackupId || null
           }
         };
-
-        const currentMultiples = targetPipe.responsaveis_multiplos_etapas || {};
         const updatedMultiples = {
-          ...currentMultiples,
+          ...(targetPipe.responsaveis_multiplos_etapas || {}),
           [stepKey]: detailModalSelectedMemberIds
         };
-
-        const currentStatuses = targetPipe.status_etapas || {};
-        const updatedStatuses = {
-          ...currentStatuses,
-          [stepKey]: detailModalStatus
-        };
-
-        // Para Fase 1, atualizar dinamicamente a etapa_atual e mensagem_info com base nos status das etapas
-        let newEtapaAtual = targetPipe.etapa_atual;
-        let newPipeStatus = targetPipe.status;
-        let newMsg = targetPipe.mensagem_info;
-
-        if (detailModalGroup === 'fase_1') {
-          const clientPhases = getClientPhasesForGroup(detailModalClient, 'fase_1');
-          const totalFaseSteps = clientPhases.length || 7;
-
-          let allDone = true;
-          let activeStep = 0;
-          let firstPending = 0;
-
-          for (let s = 1; s <= totalFaseSteps; s++) {
-            const st = updatedStatuses[String(s)];
-            const norm = st ? normalizeStepStatus(st) : null;
-            if (norm === 'em_andamento') {
-              activeStep = s;
-              allDone = false;
-            } else if (!norm || norm === 'pendente') {
-              allDone = false;
-              if (firstPending === 0) {
-                firstPending = s;
-              }
-            } else if (norm !== 'concluido' && norm !== 'na') {
-              allDone = false;
-            }
-          }
-
-          if (allDone && totalFaseSteps > 0) {
-            newEtapaAtual = totalFaseSteps;
-            newPipeStatus = 'concluido';
-            newMsg = 'Diagnóstico finalizado com sucesso!';
-          } else {
-            newPipeStatus = 'em_andamento';
-            if (activeStep > 0) {
-              newEtapaAtual = activeStep;
-            } else if (firstPending > 0) {
-              newEtapaAtual = firstPending;
-            } else {
-              newEtapaAtual = Math.min(totalFaseSteps, Math.max(1, targetPipe.etapa_atual || 1));
-            }
-            const currentPhaseName = clientPhases[newEtapaAtual - 1]?.nome || '';
-            newMsg = `Em andamento na etapa ${newEtapaAtual}: ${currentPhaseName}`;
-          }
-        }
 
         const { error: upErr } = await supabase
           .from('workflow_pipelines')
@@ -734,7 +610,7 @@ export default function FluxoTrabalho() {
             etapa_atual: newEtapaAtual,
             status: newPipeStatus,
             mensagem_info: newMsg,
-            caminho_rede: detailModalStepNum === 1 ? detailModalPath : (targetPipe.caminho_rede || detailModalPath),
+            caminho_rede: stepNum === 1 ? detailModalPath : (targetPipe.caminho_rede || detailModalPath),
             updated_at: new Date().toISOString()
           })
           .eq('id', targetPipe.id);
@@ -742,20 +618,32 @@ export default function FluxoTrabalho() {
         if (upErr) throw upErr;
       }
 
-      const clientPhases = getClientPhasesForGroup(detailModalClient, detailModalGroup);
-      const phaseName = clientPhases[detailModalStepNum - 1]?.nome || `Etapa ${stepKey}`;
-      const statusLabel = STEP_STATUS_MAP[detailModalStatus]?.label || detailModalStatus;
-
-      await logActivity({
-        titulo: `Etapa ${detailModalStepNum}: ${phaseName} Atualizada`,
-        descricao: `Etapa "${phaseName}" atualizada com status [${statusLabel}] para ${detailModalClient.razao_social}`,
-        tipo_log: 'info',
-        client_id: detailModalClient.id,
-        usuario_nome: getUserName()
-      });
+      const statusLabel = STEP_STATUS_MAP[normDetailStatus]?.label || normDetailStatus;
+      if (detailModalGroup === 'fase_1') {
+        const clientPhases = getClientPhasesForGroup(detailModalClient, 'fase_1');
+        const phaseName = clientPhases[stepNum - 1]?.nome || `Etapa ${stepKey}`;
+        await logActivity({
+          titulo: `Etapa ${stepNum}: ${phaseName} Atualizada`,
+          descricao: `Etapa "${phaseName}" atualizada com status [${statusLabel}] para ${detailModalClient.razao_social}`,
+          tipo_log: 'info',
+          client_id: detailModalClient.id,
+          usuario_nome: getUserName()
+        });
+      } else {
+        const moduleName = detailModalGroup === 'fase_2' ? 'Plano de Ação' : 'Governança';
+        const monthRef = detailModalMonth || 1;
+        await logActivity({
+          titulo: `${moduleName} (${monthRef}/${selectedYear}) Atualizado`,
+          descricao: `${moduleName} do mês ${monthRef}/${selectedYear} atualizado com status [${statusLabel}] para ${detailModalClient.razao_social}`,
+          tipo_log: 'info',
+          client_id: detailModalClient.id,
+          usuario_nome: getUserName()
+        });
+      }
 
       setDetailModalOpen(false);
       fetchData(true);
+      window.dispatchEvent(new CustomEvent('calendario-updated'));
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err);
       alert('Erro ao salvar detalhes: ' + message);
@@ -764,63 +652,10 @@ export default function FluxoTrabalho() {
     }
   };
 
-  // Alternar Status Visual da Etapa
-  const handleUpdateStepStatus = async (client: Client, stepNum: number, newStatus: EtapaColorStatus) => {
-    try {
-      let pipe = pipelines.find(p => p.client_id === client.id && p.fase_grupo === 'fase_1');
-      const stepKey = String(stepNum);
-
-      if (!pipe) {
-        const { data: newPipe, error: insErr } = await supabase
-          .from('workflow_pipelines')
-          .insert({
-            client_id: client.id,
-            fase_grupo: 'fase_1',
-            status: 'em_andamento',
-            etapa_atual: stepNum,
-            status_etapas: { [stepKey]: newStatus }
-          })
-          .select()
-          .single();
-
-        if (insErr) throw insErr;
-      } else {
-        const currentStatusMap = pipe.status_etapas || {};
-        const updatedMap = { ...currentStatusMap, [stepKey]: newStatus };
-
-        const { error: upErr } = await supabase
-          .from('workflow_pipelines')
-          .update({
-            status_etapas: updatedMap,
-            updated_at: new Date().toISOString()
-          })
-          .eq('id', pipe.id);
-
-        if (upErr) throw upErr;
-      }
-
-      const clientPhases = getClientPhasesForGroup(client, 'fase_1');
-      const phaseName = clientPhases[stepNum - 1]?.nome || `Etapa ${stepNum}`;
-      const statusLabel = STEP_STATUS_MAP[newStatus]?.label || newStatus;
-
-      await logActivity({
-        titulo: 'Status de Etapa Alterado',
-        descricao: `Etapa ${stepNum} (${phaseName}) alterada para [${statusLabel}] para ${client.razao_social}`,
-        tipo_log: 'info',
-        client_id: client.id,
-        usuario_nome: getUserName()
-      });
-
-      fetchData(true);
-    } catch (err: unknown) {
-      console.error('Erro ao atualizar status da etapa:', err);
-    }
-  };
-
-  // Salvar Período do Escopo (Item 3)
+  // Salvar Período do Escopo
   const handleSavePeriodoEscopo = async (client: Client, periodo: string) => {
     try {
-      let pipe = pipelines.find(p => p.client_id === client.id && p.fase_grupo === 'fase_1');
+      const pipe = pipelines.find(p => p.client_id === client.id && p.fase_grupo === 'fase_1');
       if (!pipe) {
         const { error: insErr } = await supabase
           .from('workflow_pipelines')
@@ -845,21 +680,33 @@ export default function FluxoTrabalho() {
     }
   };
 
-  // Marcar Fase como Não Aplicável (Item 9)
-  const handleTogglePhaseDisabled = async (client: Client, grupo: 'fase_2' | 'fase_3', disabled: boolean) => {
+  // Marcar Fase como Não Aplicável (N/A)
+  const handleTogglePhaseDisabled = async (
+    client: Client,
+    grupo: 'fase_1' | 'fase_2' | 'fase_3',
+    disabled: boolean
+  ) => {
     try {
-      let pipe = pipelines.find(p => p.client_id === client.id && p.fase_grupo === 'fase_1');
-      if (!pipe) return;
-
-      const currentDisabled = pipe.fases_desabilitadas || {};
-      const updatedDisabled = { ...currentDisabled, [grupo]: disabled };
-
-      const { error: upErr } = await supabase
-        .from('workflow_pipelines')
-        .update({ fases_desabilitadas: updatedDisabled, updated_at: new Date().toISOString() })
-        .eq('id', pipe.id);
-
-      if (upErr) throw upErr;
+      const pipe = pipelines.find(p => p.client_id === client.id && p.fase_grupo === 'fase_1');
+      if (!pipe) {
+        const { error: insErr } = await supabase
+          .from('workflow_pipelines')
+          .insert({
+            client_id: client.id,
+            fase_grupo: 'fase_1',
+            status: 'iniciado',
+            etapa_atual: 1,
+            fases_desabilitadas: { [grupo]: disabled }
+          });
+        if (insErr) throw insErr;
+      } else {
+        const updatedDisabled = { ...(pipe.fases_desabilitadas || {}), [grupo]: disabled };
+        const { error: upErr } = await supabase
+          .from('workflow_pipelines')
+          .update({ fases_desabilitadas: updatedDisabled, updated_at: new Date().toISOString() })
+          .eq('id', pipe.id);
+        if (upErr) throw upErr;
+      }
 
       fetchData(true);
     } catch (err: unknown) {
@@ -868,9 +715,12 @@ export default function FluxoTrabalho() {
   };
 
   // Atualizar Datas dos Marcos Apresentação AS-IS e TO-BE diretamente (Aba Cronograma)
-  const handleUpdateMilestoneDate = async (client: Client, milestoneType: 'as_is' | 'to_be', dateVal: string) => {
+  const handleUpdateMilestoneDate = async (
+    client: Client,
+    milestoneType: 'as_is' | 'to_be',
+    dateVal: string
+  ) => {
     try {
-      // Manter a data informada se tiver um ano válido (>= 1900), corrigindo apenas se for ano inválido
       const sanitizeDate = (d?: string | null): string | null => {
         if (!d) return null;
         const trimmed = d.trim();
@@ -886,40 +736,24 @@ export default function FluxoTrabalho() {
       };
 
       const existingPipe = pipelines.find(p => p.client_id === client.id && p.fase_grupo === 'fase_1');
-
       const sanitizedInputDate = sanitizeDate(dateVal);
-      const newStartAsIs = milestoneType === 'as_is' ? sanitizedInputDate : sanitizeDate(existingPipe?.start_as_is);
-      const newStartToBe = milestoneType === 'to_be' ? sanitizedInputDate : sanitizeDate(existingPipe?.start_to_be);
+      const newStartAsIs =
+        milestoneType === 'as_is' ? sanitizedInputDate : sanitizeDate(existingPipe?.start_as_is);
+      const newStartToBe =
+        milestoneType === 'to_be' ? sanitizedInputDate : sanitizeDate(existingPipe?.start_to_be);
 
-      const currentDatas = existingPipe?.datas_etapas || {};
-      const updatedDatas: Record<string, StepDates> = { ...currentDatas };
+      const updatedDatas: Record<string, StepDates> = { ...(existingPipe?.datas_etapas || {}) };
 
       if (newStartAsIs) {
-        updatedDatas['5'] = {
-          data_inicio: newStartAsIs,
-          data_fim: updatedDatas['5']?.data_fim || null
-        };
-      } else if (milestoneType === 'as_is') {
-        if (updatedDatas['5']) {
-          updatedDatas['5'] = {
-            data_inicio: null,
-            data_fim: updatedDatas['5']?.data_fim || null
-          };
-        }
+        updatedDatas['5'] = { data_inicio: newStartAsIs, data_fim: updatedDatas['5']?.data_fim || null };
+      } else if (milestoneType === 'as_is' && updatedDatas['5']) {
+        updatedDatas['5'] = { data_inicio: null, data_fim: updatedDatas['5']?.data_fim || null };
       }
 
       if (newStartToBe) {
-        updatedDatas['7'] = {
-          data_inicio: newStartToBe,
-          data_fim: updatedDatas['7']?.data_fim || null
-        };
-      } else if (milestoneType === 'to_be') {
-        if (updatedDatas['7']) {
-          updatedDatas['7'] = {
-            data_inicio: null,
-            data_fim: updatedDatas['7']?.data_fim || null
-          };
-        }
+        updatedDatas['7'] = { data_inicio: newStartToBe, data_fim: updatedDatas['7']?.data_fim || null };
+      } else if (milestoneType === 'to_be' && updatedDatas['7']) {
+        updatedDatas['7'] = { data_inicio: null, data_fim: updatedDatas['7']?.data_fim || null };
       }
 
       if (!existingPipe) {
@@ -957,35 +791,106 @@ export default function FluxoTrabalho() {
       });
 
       fetchData(true);
+      window.dispatchEvent(new CustomEvent('calendario-updated'));
     } catch (err: unknown) {
       console.error('Erro ao atualizar data do marco:', err);
     }
   };
 
-  // Estatísticas do Topo Normalizadas (Apenas Clientes Recorrentes Ativos)
-  const topStats = useMemo(() => {
-    const recurrentClients = clients.filter(c => isActiveRecurringClient(c));
-    const recurrentIds = new Set(recurrentClients.map(c => c.id));
-    const totalClients = recurrentClients.length;
-    const f1Concluidos = pipelines.filter(p => recurrentIds.has(p.client_id) && p.fase_grupo === 'fase_1' && p.status === 'concluido').length;
-    const f1EmAndamento = pipelines.filter(p => recurrentIds.has(p.client_id) && p.fase_grupo === 'fase_1' && p.status !== 'concluido').length;
-    const f2NoAno = pipelines.filter(p => recurrentIds.has(p.client_id) && p.fase_grupo === 'fase_2' && p.ano_referencia === selectedYear && p.status === 'concluido').length;
-    const f2EmAndamento = pipelines.filter(p => recurrentIds.has(p.client_id) && p.fase_grupo === 'fase_2' && p.ano_referencia === selectedYear && p.status === 'em_andamento').length;
-    const f3NoAno = pipelines.filter(p => recurrentIds.has(p.client_id) && p.fase_grupo === 'fase_3' && p.ano_referencia === selectedYear && p.status === 'concluido').length;
-    const f3EmAndamento = pipelines.filter(p => recurrentIds.has(p.client_id) && p.fase_grupo === 'fase_3' && p.ano_referencia === selectedYear && p.status === 'em_andamento').length;
+  // Estatísticas para os 4 Cards de Resumo (estilo Checklist)
+  const moduleSummary = useMemo(() => {
+    const total = filteredClients.length;
 
-    return { 
-      totalClients, 
-      f1Concluidos, 
-      f1EmAndamento,
-      f2NoAno, 
-      f2EmAndamento,
-      f3NoAno,
-      f3EmAndamento 
-    };
-  }, [clients, pipelines, selectedYear]);
+    if (activeModule === 'fase_1') {
+      let concluidos = 0;
+      let emAndamento = 0;
+      let pendentes = 0;
 
-  // Lista dinâmica de anos idêntica ao módulo Checklist
+      filteredClients.forEach((c) => {
+        const pipe = pipelines.find(p => p.client_id === c.id && p.fase_grupo === 'fase_1');
+        if (pipe?.fases_desabilitadas?.['fase_1']) return;
+        const cPhases = getClientPhasesForGroup(c, 'fase_1');
+        const totalSteps = cPhases.length || 7;
+        let doneCount = 0;
+        let inProgCount = 0;
+
+        cPhases.forEach((_, idx) => {
+          const st = resolvePhase1StepStatus(pipe, idx + 1);
+          if (st === 'concluido' || st === 'na') doneCount++;
+          else if (st === 'em_andamento') inProgCount++;
+        });
+
+        if (pipe?.status === 'concluido' || (totalSteps > 0 && doneCount === totalSteps)) {
+          concluidos++;
+        } else if (doneCount > 0 || inProgCount > 0) {
+          emAndamento++;
+        } else {
+          pendentes++;
+        }
+      });
+
+      return [
+        { label: 'Total de Clientes', value: total, icon: Building2, bg: 'bg-indigo-50', text: 'text-indigo-600' },
+        { label: 'Diagnóstico Concluído', value: concluidos, icon: CheckCircle2, bg: 'bg-emerald-50', text: 'text-emerald-600' },
+        { label: 'Em Andamento', value: emAndamento, icon: Clock, bg: 'bg-amber-50', text: 'text-amber-600' },
+        { label: 'Não Iniciados', value: pendentes, icon: AlertCircle, bg: 'bg-slate-100', text: 'text-slate-600' }
+      ];
+    }
+
+    if (activeModule === 'fase_2' || activeModule === 'fase_3') {
+      let monthsDone = 0;
+      let monthsInProg = 0;
+      let disabledClients = 0;
+
+      filteredClients.forEach((c) => {
+        const pipe1 = pipelines.find(p => p.client_id === c.id && p.fase_grupo === 'fase_1');
+        if (pipe1?.fases_desabilitadas?.[activeModule]) {
+          disabledClients++;
+          return;
+        }
+        MESES.forEach((m) => {
+          const mp = pipelines.find(
+            p =>
+              p.client_id === c.id &&
+              p.fase_grupo === activeModule &&
+              p.ano_referencia === selectedYear &&
+              p.mes_referencia === m.id
+          );
+          const st = resolveMonthlyStatus(mp);
+          if (st === 'concluido') monthsDone++;
+          else if (st === 'em_andamento') monthsInProg++;
+        });
+      });
+
+      return [
+        { label: 'Total de Clientes', value: total, icon: Building2, bg: 'bg-indigo-50', text: 'text-indigo-600' },
+        { label: `Meses Concluídos (${selectedYear})`, value: monthsDone, icon: CheckCircle2, bg: 'bg-emerald-50', text: 'text-emerald-600' },
+        { label: `Meses em Andamento (${selectedYear})`, value: monthsInProg, icon: Clock, bg: 'bg-amber-50', text: 'text-amber-600' },
+        { label: 'Marcados como N/A', value: disabledClients, icon: Ban, bg: 'bg-slate-100', text: 'text-slate-600' }
+      ];
+    }
+
+    // Cronograma
+    let withAsIs = 0;
+    let withToBe = 0;
+    let withoutDates = 0;
+    filteredClients.forEach((c) => {
+      const pipe = pipelines.find(p => p.client_id === c.id && p.fase_grupo === 'fase_1');
+      const asIs = pipe?.start_as_is || pipe?.datas_etapas?.['5']?.data_inicio || pipe?.datas_etapas?.['5']?.data_fim;
+      const toBe = pipe?.start_to_be || pipe?.datas_etapas?.['7']?.data_inicio || pipe?.datas_etapas?.['7']?.data_fim;
+      if (asIs) withAsIs++;
+      if (toBe) withToBe++;
+      if (!asIs && !toBe) withoutDates++;
+    });
+
+    return [
+      { label: 'Total de Clientes', value: total, icon: Building2, bg: 'bg-indigo-50', text: 'text-indigo-600' },
+      { label: 'AS-IS Definido', value: withAsIs, icon: CheckCircle2, bg: 'bg-emerald-50', text: 'text-emerald-600' },
+      { label: 'TO-BE Definido', value: withToBe, icon: Calendar, bg: 'bg-purple-50', text: 'text-purple-600' },
+      { label: 'Sem Marcos Definidos', value: withoutDates, icon: AlertCircle, bg: 'bg-amber-50', text: 'text-amber-600' }
+    ];
+  }, [activeModule, filteredClients, pipelines, selectedYear, fasesDiagnostico]);
+
   const availableYears = useMemo(() => {
     const currentYear = new Date().getFullYear();
     const baseYears = Array.from(
@@ -999,124 +904,98 @@ export default function FluxoTrabalho() {
   }, [pipelines, selectedYear]);
 
   return (
-    <div className="flex flex-col w-full gap-6 relative p-2 animate-in fade-in duration-300">
-      {/* Cabeçalho Hero do Módulo Cliente Recorrente */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-gradient-to-r from-indigo-900 via-slate-900 to-indigo-950 text-white p-6 rounded-3xl shadow-xl relative overflow-hidden">
-        <div className="absolute right-0 top-0 w-96 h-96 bg-indigo-500/10 rounded-full blur-3xl pointer-events-none" />
-        
-        <div className="flex items-center gap-4 relative z-10">
-          <div className="w-14 h-14 rounded-2xl bg-indigo-500/20 border border-indigo-400/30 flex items-center justify-center text-indigo-300 shadow-inner shrink-0">
-            <GitMerge className="w-7 h-7" />
-          </div>
-          <div>
+    <div className="flex flex-col w-full h-full relative p-2 gap-6 animate-in fade-in duration-300">
+      {/* Header estilo Checklist + Seletor de Módulos no Topo */}
+      <div className="flex flex-col gap-4 pb-4 border-b border-slate-200">
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+          <div className="flex flex-col gap-1">
             <div className="flex items-center gap-2">
-              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/20 text-indigo-300 border border-indigo-400/30 uppercase tracking-wider">
-                3 Fases Integradas
-              </span>
+              <span className="text-xs font-semibold text-indigo-600 tracking-widest uppercase">Módulo</span>
+              <span className="text-slate-300">•</span>
+              <span className="text-xs font-medium text-slate-500">Clientes Recorrentes</span>
             </div>
-            <h1 className="text-2xl font-black text-white mt-1 tracking-tight">
-              Cliente Recorrente
-            </h1>
-            <p className="text-xs text-indigo-100/80 mt-1 max-w-xl">
-              Acompanhe a jornada completa de cada empresa através de <strong>Diagnóstico</strong>, <strong>Plano de Ação</strong> e <strong>Governança</strong>.
+            <h1 className="text-3xl font-bold text-slate-900 leading-tight">Cliente Recorrente</h1>
+            <p className="text-slate-600 text-sm max-w-2xl mt-0.5">
+              Visão consolidada por módulo. Selecione o módulo abaixo e clique em qualquer bolinha para editar status, datas, responsáveis e notas.
             </p>
           </div>
+
+          <button
+            type="button"
+            onClick={() => fetchData(false)}
+            className="flex items-center gap-1.5 px-3.5 py-2 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 rounded-xl text-xs font-semibold shadow-sm transition-colors cursor-pointer self-start md:self-auto"
+          >
+            <RefreshCw className={cn('w-3.5 h-3.5 text-indigo-600', loading && 'animate-spin')} />
+            Atualizar
+          </button>
         </div>
 
-        {/* Métricas Rápidas & Controles no Header */}
-        <div className="flex flex-col gap-3 relative z-10 shrink-0">
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-white/10 backdrop-blur-md p-3.5 rounded-2xl border border-white/10">
-            {/* Metric 1: Empresas Monitoradas */}
-            <div className="flex flex-col">
-              <span className="text-[10px] uppercase font-bold text-slate-300 tracking-wider">Empresas</span>
-              <span className="text-xl font-black text-white mt-0.5">{topStats.totalClients}</span>
-              <span className="text-[10px] text-slate-400">Ativas cadastradas</span>
-            </div>
-
-            {/* Metric 2: Fase 1 */}
-            <div className="flex flex-col border-l border-white/10 pl-3">
-              <span className="text-[10px] uppercase font-bold text-indigo-300 tracking-wider">Diagnóstico</span>
-              <span className="text-xl font-black text-indigo-200 mt-0.5">{topStats.f1Concluidos} / {topStats.totalClients}</span>
-              <span className="text-[10px] text-indigo-300/80">{topStats.f1EmAndamento} em andamento</span>
-            </div>
-
-            {/* Metric 3: Fase 2 */}
-            <div className="flex flex-col border-l border-white/10 pl-3">
-              <span className="text-[10px] uppercase font-bold text-blue-300 tracking-wider">Plano Ação</span>
-              <span className="text-xl font-black text-blue-200 mt-0.5">{topStats.f2NoAno}</span>
-              <span className="text-[10px] text-blue-300/80">{topStats.f2EmAndamento} em andamento ({selectedYear})</span>
-            </div>
-
-            {/* Metric 4: Fase 3 */}
-            <div className="flex flex-col border-l border-white/10 pl-3">
-              <span className="text-[10px] uppercase font-bold text-emerald-300 tracking-wider">Governança</span>
-              <span className="text-xl font-black text-emerald-400 mt-0.5">{topStats.f3NoAno}</span>
-              <span className="text-[10px] text-emerald-300/80">{topStats.f3EmAndamento} em andamento ({selectedYear})</span>
-            </div>
+        {/* Barra de Controles: Abas de Módulo + Filtros */}
+        <div className="flex flex-wrap items-center gap-3">
+          {/* Seletor de Módulos */}
+          <div className="bg-slate-100 p-1 rounded-xl flex items-center gap-1 border border-slate-200 overflow-x-auto">
+            {MODULE_TABS.map((tab) => {
+              const Icon = tab.icon;
+              const isActive = activeModule === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setActiveModule(tab.id)}
+                  className={cn(
+                    'px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer',
+                    isActive
+                      ? 'bg-white text-indigo-700 shadow-sm font-bold'
+                      : 'text-slate-600 hover:text-slate-900'
+                  )}
+                  title={tab.subtitle}
+                >
+                  <Icon className={cn('w-3.5 h-3.5', isActive ? 'text-indigo-600' : 'text-slate-400')} />
+                  <span>{tab.label}</span>
+                </button>
+              );
+            })}
           </div>
 
-          {/* Controls Bar inside Header */}
-          <div className="flex items-center justify-end gap-2">
-            <div className="flex items-center gap-2 bg-white/10 backdrop-blur-md border border-white/10 rounded-xl px-3 py-1.5 text-white">
-              <Calendar className="w-3.5 h-3.5 text-indigo-300" />
-              <span className="text-[11px] font-semibold text-slate-300">Ano:</span>
-              <select
-                value={selectedYear}
-                onChange={(e) => setSelectedYear(Number(e.target.value))}
-                className="text-xs font-bold text-white bg-transparent outline-none cursor-pointer [&>option]:text-slate-900"
-              >
-                {availableYears.map(y => (
-                  <option key={y} value={y}>{y}</option>
-                ))}
-              </select>
-            </div>
+          <div className="w-px h-6 bg-slate-200 hidden md:block" />
 
-            <button
-              onClick={fetchData}
-              className="flex items-center gap-1.5 px-3 py-1.5 bg-white/10 hover:bg-white/20 border border-white/10 text-white rounded-xl text-xs font-semibold backdrop-blur-md transition-colors cursor-pointer"
-              title="Recarregar dados"
+          {/* Seletor Ano */}
+          <div className="flex items-center gap-1.5 bg-white border border-slate-200 rounded-xl px-3 py-1.5 shadow-sm">
+            <Calendar className="w-4 h-4 text-indigo-600" />
+            <span className="text-xs font-medium text-slate-500">Ano:</span>
+            <select
+              value={selectedYear}
+              onChange={(e) => setSelectedYear(Number(e.target.value))}
+              className="text-sm font-semibold text-slate-900 bg-transparent outline-none cursor-pointer"
             >
-              <RefreshCw className="w-3.5 h-3.5 text-indigo-300" />
-              Atualizar
-            </button>
+              {availableYears.map(y => (
+                <option key={y} value={y}>{y}</option>
+              ))}
+            </select>
           </div>
-        </div>
-      </div>
 
-      {/* Barra de Filtros & Busca */}
-      <div className="flex flex-col sm:flex-row items-center justify-between gap-3 bg-white p-3 rounded-2xl border border-slate-200 shadow-2xs">
-        <div className="relative w-full sm:w-80">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder="Buscar por Razão Social, CNPJ ou Segmento..."
-            className="w-full h-9 pl-9 pr-3 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-100 focus:border-indigo-400"
-          />
-        </div>
-
-        <div className="flex items-center gap-3 w-full sm:w-auto justify-end flex-wrap">
-          <div className="flex items-center gap-1.5">
+          {/* Filtro Regime */}
+          <div className="flex items-center gap-1.5 bg-white border border-slate-200 rounded-xl px-3 py-1.5 shadow-sm">
             <span className="text-xs font-medium text-slate-500">Regime:</span>
             <select
               value={selectedRegime}
               onChange={(e) => setSelectedRegime(e.target.value)}
-              className="h-9 px-3 text-xs font-semibold bg-slate-50 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-indigo-100 cursor-pointer"
+              className="text-xs font-semibold text-slate-900 bg-transparent outline-none cursor-pointer"
             >
-              <option value="todos">Todos os Regimes</option>
-              <option value="regular">Regime Regular (Normal)</option>
-              <option value="especifico">Regimes Específicos</option>
-              <option value="diferenciado">Regimes Diferenciados</option>
+              <option value="todos">Todos</option>
+              <option value="regular">Regular</option>
+              <option value="especifico">Específico</option>
+              <option value="diferenciado">Diferenciado</option>
             </select>
           </div>
 
-          <div className="flex items-center gap-1.5">
+          {/* Filtro Segmento */}
+          <div className="flex items-center gap-1.5 bg-white border border-slate-200 rounded-xl px-3 py-1.5 shadow-sm">
             <span className="text-xs font-medium text-slate-500">Segmento:</span>
             <select
               value={selectedSegment}
               onChange={(e) => setSelectedSegment(e.target.value)}
-              className="h-9 px-3 text-xs font-medium bg-slate-50 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-indigo-100 cursor-pointer max-w-[220px]"
+              className="text-xs font-semibold text-slate-900 bg-transparent outline-none cursor-pointer max-w-[180px]"
             >
               <option value="todos">Todos os Segmentos</option>
               {SEGMENTOS_POR_REGIME.map(grupo => (
@@ -1128,56 +1007,99 @@ export default function FluxoTrabalho() {
               ))}
             </select>
           </div>
+
+          {/* Busca */}
+          <div className="flex items-center px-3 py-1.5 bg-white border border-slate-200 rounded-xl shadow-sm ml-auto w-full sm:w-auto">
+            <Search className="w-4 h-4 text-slate-400 shrink-0" />
+            <input
+              type="text"
+              placeholder="Buscar cliente, CNPJ..."
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              className="bg-transparent border-none focus:outline-none text-xs text-slate-900 w-full sm:w-48 ml-2 placeholder:text-slate-400"
+            />
+          </div>
         </div>
       </div>
 
-      {/* Conteúdo Principal: Cards das Empresas */}
-      {loading ? (
-        <div className="flex items-center justify-center p-16 text-slate-500 gap-3">
-          <Loader2 className="w-6 h-6 animate-spin text-indigo-600" />
-          <span className="text-sm font-medium">Carregando fluxos de trabalho das empresas...</span>
-        </div>
-      ) : filteredClients.length === 0 ? (
-        <div className="bg-white rounded-2xl p-12 text-center text-slate-500 shadow-sm border border-slate-200">
-          Nenhuma empresa encontrada com os filtros selecionados.
-        </div>
-      ) : (
-        <div className="flex flex-col gap-6">
-          {filteredClients.map((client) => {
-            const clientRegime = client.regime || getRegimeFromSegmento(client.segmento);
-            const clientFasesDiag = fasesDiagnostico.filter(p => !p.regime || p.regime === 'geral' || p.regime === clientRegime);
-            const clientFasesPlano = fasesPlanoAcao.filter(p => !p.regime || p.regime === 'geral' || p.regime === clientRegime);
-            const clientFasesGov = fasesGovernanca.filter(p => !p.regime || p.regime === 'geral' || p.regime === clientRegime);
+      {/* 4 Cards de Resumo (estilo Checklist) */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        {moduleSummary.map((card) => {
+          const Icon = card.icon;
+          return (
+            <div
+              key={card.label}
+              className="bg-white rounded-2xl p-5 shadow-sm border border-slate-200 flex items-center gap-4"
+            >
+              <div className={cn('w-12 h-12 rounded-full flex items-center justify-center shrink-0', card.bg, card.text)}>
+                <Icon className="w-6 h-6" />
+              </div>
+              <div className="min-w-0">
+                <span className="text-xs text-slate-500 font-medium block truncate">{card.label}</span>
+                <h3 className="text-2xl font-bold text-slate-900">{card.value}</h3>
+              </div>
+            </div>
+          );
+        })}
+      </div>
 
-            return (
-              <CompanyWorkflowCard
-                key={client.id}
-                client={client}
-                selectedYear={selectedYear}
-                pipelines={pipelines}
-                fasesDiagnostico={clientFasesDiag}
-                fasesPlanoAcao={clientFasesPlano}
-                fasesGovernanca={clientFasesGov}
-                members={members}
-                assignments={assignments}
-                activeTab={clientActiveTabs[client.id]}
-                onTabChange={(tab) => setClientActiveTabs(prev => ({ ...prev, [client.id]: tab }))}
-                onAdvanceFase1={handleAdvanceFase1}
-                onRegressFase1={handleRegressFase1}
-                onAdvanceMonthly={handleAdvanceMonthlyFlow}
-                onOpenDetail={openDetailModal}
-                onOpenAnalytic={(c) => setAnalyticClient(c)}
-                onTogglePhaseDisabled={handleTogglePhaseDisabled}
-                onUpdateStepStatus={handleUpdateStepStatus}
-                onSavePeriodoEscopo={handleSavePeriodoEscopo}
-                onUpdateMilestoneDate={handleUpdateMilestoneDate}
-              />
-            );
-          })}
+      {/* Conteúdo Principal (Tabela do Módulo Ativo) */}
+      {loading ? (
+        <div className="flex items-center justify-center p-16 text-slate-500 gap-3 bg-white rounded-2xl border border-slate-200 shadow-sm">
+          <Loader2 className="w-6 h-6 animate-spin text-indigo-600" />
+          <span className="text-sm font-medium">Carregando matriz do módulo Cliente Recorrente...</span>
         </div>
+      ) : errorMsg ? (
+        <div className="bg-rose-50 border border-rose-200 text-rose-800 rounded-2xl p-8 text-center flex flex-col items-center gap-3">
+          <AlertCircle className="w-8 h-8 text-rose-500" />
+          <p className="text-sm font-semibold">{errorMsg}</p>
+          <button
+            type="button"
+            onClick={() => fetchData(false)}
+            className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-semibold cursor-pointer"
+          >
+            Tentar Novamente
+          </button>
+        </div>
+      ) : activeModule === 'fase_1' ? (
+        <DiagnosticoTableView
+          clients={filteredClients}
+          pipelines={pipelines}
+          stageColumns={diagnosticoStageColumns}
+          members={members}
+          assignments={assignments}
+          getClientPhasesForGroup={getClientPhasesForGroup}
+          onOpenDetail={openDetailModal}
+          onOpenAnalytic={(c) => setAnalyticClient(c)}
+          onTogglePhaseDisabled={handleTogglePhaseDisabled}
+        />
+      ) : activeModule === 'fase_2' || activeModule === 'fase_3' ? (
+        <MonthlyModuleTableView
+          clients={filteredClients}
+          pipelines={pipelines}
+          grupo={activeModule}
+          selectedYear={selectedYear}
+          members={members}
+          assignments={assignments}
+          getClientPhasesForGroup={getClientPhasesForGroup}
+          onOpenDetail={openDetailModal}
+          onOpenAnalytic={(c) => setAnalyticClient(c)}
+          onTogglePhaseDisabled={handleTogglePhaseDisabled}
+        />
+      ) : (
+        <ScheduleTableView
+          clients={filteredClients}
+          pipelines={pipelines}
+          selectedYear={selectedYear}
+          getClientPhasesForGroup={getClientPhasesForGroup}
+          onOpenDetail={openDetailModal}
+          onOpenAnalytic={(c) => setAnalyticClient(c)}
+          onSavePeriodoEscopo={handleSavePeriodoEscopo}
+          onUpdateMilestoneDate={handleUpdateMilestoneDate}
+        />
       )}
 
-      {/* Modal Detalhes da Etapa / Mês */}
+      {/* Modal Detalhes da Etapa / Mês (Popup completo ao clicar na bolinha) */}
       {detailModalOpen && detailModalClient && (
         <WorkflowDetailModal
           client={detailModalClient}

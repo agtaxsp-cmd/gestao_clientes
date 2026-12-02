@@ -259,7 +259,7 @@ export default function Header({ collapsed = false }: HeaderProps) {
           }
         });
 
-        // --- Fase 2: Plano de Ação (12 Meses x 2 Etapas) ---
+        // --- Fase 2: Plano de Ação (12 Meses x Módulo Único) ---
         const f2Phases = getClientPhasesForGroup(client, 'fase_2');
         for (let month = 1; month <= 12; month++) {
           const pipeF2 = pipelines.find(
@@ -268,21 +268,20 @@ export default function Header({ collapsed = false }: HeaderProps) {
                  p.ano_referencia === currentYear &&
                  p.mes_referencia === month
           );
-          const f2StepNum = pipeF2?.etapa_atual || 1;
-          const isF2Done = pipeF2?.status === 'concluido';
-          const isF2InProgress = pipeF2?.status === 'em_andamento';
+          const rawF2St = pipeF2?.status_etapas?.['1'];
+          const normF2St = rawF2St ? normalizeStepStatus(rawF2St) : null;
 
           f2Phases.forEach((phase, index) => {
             const stepNum = index + 1;
             const assignment = getStepAssignment(pipeF2, phase, stepNum);
 
-            if (assignment.isAssigned) {
+            if (assignment.isAssigned && normF2St !== 'na') {
               let stepStatus: 'iniciado' | 'em_andamento' | 'concluido' = 'iniciado';
               let isCurrent = false;
 
-              if (isF2Done || (isF2InProgress && stepNum < f2StepNum)) {
+              if (normF2St === 'concluido' || (!normF2St && pipeF2?.status === 'concluido')) {
                 stepStatus = 'concluido';
-              } else if (isF2InProgress && stepNum === f2StepNum) {
+              } else if (normF2St === 'em_andamento' || (!normF2St && pipeF2?.status === 'em_andamento')) {
                 stepStatus = 'em_andamento';
                 isCurrent = true;
               }
@@ -308,7 +307,7 @@ export default function Header({ collapsed = false }: HeaderProps) {
           });
         }
 
-        // --- Fase 3: Governança (12 Meses x 1 Etapa) ---
+        // --- Fase 3: Governança (12 Meses x Módulo Único) ---
         const f3Phases = getClientPhasesForGroup(client, 'fase_3');
         for (let month = 1; month <= 12; month++) {
           const pipeF3 = pipelines.find(
@@ -317,20 +316,20 @@ export default function Header({ collapsed = false }: HeaderProps) {
                  p.ano_referencia === currentYear &&
                  p.mes_referencia === month
           );
-          const isF3Done = pipeF3?.status === 'concluido';
-          const isF3InProgress = pipeF3?.status === 'em_andamento';
+          const rawF3St = pipeF3?.status_etapas?.['1'];
+          const normF3St = rawF3St ? normalizeStepStatus(rawF3St) : null;
 
           f3Phases.forEach((phase, index) => {
             const stepNum = index + 1;
             const assignment = getStepAssignment(pipeF3, phase, stepNum);
 
-            if (assignment.isAssigned) {
+            if (assignment.isAssigned && normF3St !== 'na') {
               let stepStatus: 'iniciado' | 'em_andamento' | 'concluido' = 'iniciado';
               let isCurrent = false;
 
-              if (isF3Done) {
+              if (normF3St === 'concluido' || (!normF3St && pipeF3?.status === 'concluido')) {
                 stepStatus = 'concluido';
-              } else if (isF3InProgress) {
+              } else if (normF3St === 'em_andamento' || (!normF3St && pipeF3?.status === 'em_andamento')) {
                 stepStatus = 'em_andamento';
                 isCurrent = true;
               }

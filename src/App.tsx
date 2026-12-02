@@ -6,7 +6,7 @@ import Header from './components/Header';
 import Dashboard from './pages/Dashboard';
 import Clientes from './pages/Clientes';
 import Poc from './pages/Poc';
-import Checklist from './pages/Checklist';
+import Calendario from './pages/Calendario';
 import FluxoTrabalho from './pages/FluxoTrabalho';
 import ControleOutorga from './pages/ControleOutorga';
 import CentralTarefas from './pages/CentralTarefas';
@@ -44,7 +44,7 @@ function MainLayout() {
     return <Navigate to="/login" replace />;
   }
 
-  const isWidePage = location.pathname === '/central-tarefas';
+  const isWidePage = location.pathname === '/central-tarefas' || location.pathname === '/calendario';
 
   return (
     <div className="flex min-h-screen bg-slate-50 font-sans">
@@ -59,7 +59,8 @@ function MainLayout() {
             <Route path="/" element={<Dashboard />} />
             <Route path="/clientes" element={<Clientes />} />
             <Route path="/poc" element={<Poc />} />
-            <Route path="/checklist" element={<Checklist />} />
+            <Route path="/calendario" element={<Calendario />} />
+            <Route path="/checklist" element={<Navigate to="/calendario" replace />} />
             <Route path="/fluxo-de-trabalho" element={<FluxoTrabalho />} />
             <Route path="/fluxo-trabalho" element={<Navigate to="/fluxo-de-trabalho" replace />} />
             <Route path="/controle-outorga" element={<ControleOutorga />} />

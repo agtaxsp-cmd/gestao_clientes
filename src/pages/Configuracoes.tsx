@@ -17,12 +17,10 @@ const DEFAULT_FASES: { key: string; name: string; grupo_fase: FaseGrupoEnum; ord
   { key: 'apresentacao_to_be', name: 'APRESENTAÇÃO TO-BE', grupo_fase: 'fase_1', ordem: 7, color: 'bg-indigo-600' },
 
   // FASE 2 - PLANO DE AÇÃO
-  { key: 'elaborar', name: 'ELABORAR', grupo_fase: 'fase_2', ordem: 1, color: 'bg-blue-600' },
-  { key: 'acompanhamento', name: 'ACOMPANHAMENTO', grupo_fase: 'fase_2', ordem: 2, color: 'bg-blue-600' },
+  { key: 'plano_acao', name: 'PLANO DE AÇÃO', grupo_fase: 'fase_2', ordem: 1, color: 'bg-blue-600' },
 
   // FASE 3 - GOVERNANÇA
-  { key: 'elaborar_fase3', name: 'ELABORAR', grupo_fase: 'fase_3', ordem: 1, color: 'bg-emerald-600' },
-  { key: 'envio_ao_cliente', name: 'ENVIO AO CLIENTE', grupo_fase: 'fase_3', ordem: 2, color: 'bg-emerald-600' },
+  { key: 'governanca', name: 'GOVERNANÇA', grupo_fase: 'fase_3', ordem: 1, color: 'bg-emerald-600' },
 ];
 
 const GRUPO_LABELS: Record<FaseGrupoEnum, { title: string; subtitle: string; icon: React.ComponentType<{ className?: string }>; badge: string; badgeColor: string }> = {
@@ -35,16 +33,16 @@ const GRUPO_LABELS: Record<FaseGrupoEnum, { title: string; subtitle: string; ico
   },
   fase_2: {
     title: 'Fase 2 — Plano de Ação',
-    subtitle: 'Fluxo mensal / anual recorrente (visão do ano corrente, 12 meses)',
+    subtitle: 'Módulo mensal / anual recorrente (visão do ano corrente, 12 meses)',
     icon: FileCheck,
-    badge: 'Recorrente Mensal (2 Etapas)',
+    badge: 'Recorrente Mensal (Módulo Único)',
     badgeColor: 'bg-blue-50 text-blue-700 border-blue-200'
   },
   fase_3: {
     title: 'Fase 3 — Governança',
-    subtitle: 'Auditoria fiscal mensal / anual recorrente (visão do ano corrente, 12 meses)',
+    subtitle: 'Módulo mensal / anual recorrente (visão do ano corrente, 12 meses)',
     icon: ShieldCheck,
-    badge: 'Recorrente Mensal (1 Etapa)',
+    badge: 'Recorrente Mensal (Módulo Único)',
     badgeColor: 'bg-emerald-50 text-emerald-700 border-emerald-200'
   },
   fase_poc: {
