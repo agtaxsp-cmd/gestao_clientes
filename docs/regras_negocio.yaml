@@ -66,3 +66,26 @@ modulos:
       - id: "DSH-02"
         nome: "Geração de Logs"
         descricao: "O BFF deve disparar um insert na tabela 'activity_logs' sempre que: 1) Um novo cliente for criado; 2) Um pipeline avançar de etapa; 3) Um documento no checklist mudar para 'critical'."
+
+  calendario:
+    descricao: "Linha do tempo consolidada (Gantt) de entregas contratuais e tarefas operacionais"
+    regras:
+      - id: "CAL-01"
+        nome: "Integração Central de Tarefas"
+        descricao: "Tarefas da tabela 'central_tarefas' com data_inicio e/ou data_vencimento são exibidas no Calendário atreladas ao grupo da empresa cliente; tarefas sem empresa aparecem no grupo 'Demandas Internas'."
+      - id: "CAL-02"
+        nome: "Contador de Próximas Entregas (Sidebar)"
+        descricao: "O badge do menu Calendário soma entregas contratuais não concluídas e tarefas pendentes da Central de Tarefas com vencimento nos próximos 15 dias (excluindo clientes arquivados)."
+
+  status_reports:
+    descricao: "Módulo de relatórios semanais de status por cliente com exportação PDF, Excel e HTML interativo"
+    regras:
+      - id: "REP-01"
+        nome: "Somente Etapas Contratadas"
+        descricao: "O relatório respeita 'fases_desabilitadas' do cliente e só apresenta fases contratadas, além do status de outorgas e tarefas pendentes selecionadas."
+      - id: "REP-02"
+        nome: "Proteção de Dados Internos"
+        descricao: "Exportações voltadas ao cliente nunca incluem caminhos de rede, observações técnicas internas nem Score GUT; para tarefas pendentes, apenas título, status, período e responsáveis."
+      - id: "REP-03"
+        nome: "Configuração Dinâmica e Histórico Versionado"
+        descricao: "Áreas do cliente, rituais de acompanhamento, entregáveis por etapa e pendências do cliente são persistidos por empresa em 'client_report_configs' e cada emissão semanal pode ser arquivada em 'client_status_reports'."

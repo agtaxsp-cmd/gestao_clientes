@@ -328,6 +328,7 @@ export interface CentralTarefa {
   urgencia: number;  // 1 a 5
   tendencia: number; // 1 a 5
   gut_score: number; // gravidade * urgencia * tendencia (1 a 125)
+  data_inicio?: string | null;
   data_vencimento?: string | null;
   created_at?: string;
   updated_at?: string;
@@ -336,5 +337,166 @@ export interface CentralTarefa {
   client?: Client;
   responsavel?: TeamMember; // Responsável Execução
   responsavel_revisao?: TeamMember; // Responsável Revisão
+}
+
+// ==========================================
+// STATUS REPORTS & CONFIGURAÇÃO POR CLIENTE
+// ==========================================
+export interface ClientRitualItem {
+  id: string;
+  titulo: string;
+  frequencia: string;
+  descricao: string;
+}
+
+export interface ClientStepReportMeta {
+  entregavel?: string;
+  areas?: string[];
+  descricao_cliente?: string;
+}
+
+export interface ClientPendingItem {
+  id: string;
+  prazo: string; // YYYY-MM-DD ou texto curto
+  titulo: string;
+  areas: string[];
+  critico: boolean;
+  concluida: boolean;
+}
+
+export interface ClientReportConfig {
+  id: string;
+  client_id: string;
+  areas_cliente: string[];
+  rituais: ClientRitualItem[];
+  entregaveis_etapas: Record<string, ClientStepReportMeta>;
+  pendencias_cliente: ClientPendingItem[];
+  marco_regulatorio_label?: string | null;
+  marco_regulatorio_data?: string | null;
+  mensagem_executiva?: string | null;
+  incluir_outorgas: boolean;
+  incluir_tarefas_pendentes: boolean;
+  incluir_fases_na: boolean;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export type ReportActivityStatus = 'concluido' | 'em_andamento' | 'pendente' | 'atraso' | 'critico' | 'na';
+
+export interface ReportActivitySnapshot {
+  id: string;
+  codigo: string;
+  faseGrupo: 'fase_1' | 'fase_2' | 'fase_3';
+  faseLabel: string;
+  frente: string;
+  titulo: string;
+  dataInicio: string | null; // YYYY-MM-DD
+  dataFim: string | null;    // YYYY-MM-DD
+  isMilestone: boolean;
+  status: ReportActivityStatus;
+  statusLabel: string;
+  responsaveisAg: string[];
+  areasCliente: string[];
+  entregavel: string;
+  descricaoCliente: string;
+}
+
+export interface ReportOutorgaSnapshot {
+  tipo: 'sped' | 'apuracao_assistida';
+  label: string;
+  dataLiberacao: string | null;
+  dataValidade: string | null;
+  diasVencimento: number | null;
+  situacao: 'ativa' | 'vencendo' | 'expirado' | 'pendente' | 'na';
+  critico: boolean;
+  mensagem: string;
+}
+
+export interface ReportTaskPendingSnapshot {
+  id: string;
+  titulo: string;
+  status: CentralTarefaStatus;
+  statusLabel: string;
+  dataInicio: string | null;
+  dataVencimento: string | null;
+  atrasada: boolean;
+  responsaveis: string[];
+}
+
+export interface ReportPhaseProgress {
+  grupo: 'fase_1' | 'fase_2' | 'fase_3';
+  label: string;
+  contratada: boolean;
+  total: number;
+  concluidas: number;
+  emAndamento: number;
+  atrasadas: number;
+  percentual: number;
+}
+
+export interface StatusReportSnapshot {
+  versao: string;
+  geradoEm: string;
+  dataReferencia: string;
+  anoReferencia: number;
+  cliente: {
+    id: string;
+    razaoSocial: string;
+    nomeGrupo?: string | null;
+    cnpj: string;
+    cnaePrincipal: string;
+    segmento: string;
+    regime: RegimeEnum;
+    regimeLabel: string;
+    dataKickoff: string | null;
+    periodoEscopo: string | null;
+  };
+  marcoRegulatorio?: {
+    label: string;
+    data: string;
+    diasRestantes: number;
+  } | null;
+  mensagemExecutiva: string;
+  resumo: {
+    progressoGeral: number;
+    totalEtapas: number;
+    concluidas: number;
+    emAndamento: number;
+    pendentes: number;
+    atrasadas: number;
+    pontosCriticos: number;
+    tarefasPendentes: number;
+    proximoMarco: {
+      titulo: string;
+      data: string;
+      critico: boolean;
+    } | null;
+  };
+  fases: ReportPhaseProgress[];
+  outorgas: ReportOutorgaSnapshot[];
+  atividades: ReportActivitySnapshot[];
+  tarefasPendentes: ReportTaskPendingSnapshot[];
+  pendenciasCliente: ClientPendingItem[];
+  areasCliente: string[];
+  rituais: ClientRitualItem[];
+}
+
+export interface ClientStatusReport {
+  id: string;
+  client_id: string;
+  titulo: string;
+  data_referencia: string;
+  ano_referencia: number;
+  resumo_executivo?: string | null;
+  progresso_geral: number;
+  total_etapas: number;
+  etapas_concluidas: number;
+  etapas_andamento: number;
+  pontos_criticos_count: number;
+  tarefas_pendentes_count: number;
+  snapshot_json: StatusReportSnapshot;
+  gerado_por?: string | null;
+  created_at: string;
+  client?: Client;
 }
 

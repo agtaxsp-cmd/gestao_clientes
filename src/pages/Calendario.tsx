@@ -16,6 +16,7 @@ import {
   FileCheck,
   ShieldCheck,
   ListChecks,
+  KanbanSquare,
   X
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
@@ -31,12 +32,15 @@ import {
   EtapaColorStatus,
   StepDates,
   PipelineStatusEnum,
+  CentralTarefa,
+  CentralTarefaStatus,
   STEP_STATUS_MAP,
   REGIMES_CONFIG,
   RegimeEnum,
   getRegimeFromSegmento,
   normalizeStepStatus,
-  isActiveRecurringClient
+  isActiveRecurringClient,
+  isClientArchived
 } from '../types';
 import { cn } from '../lib/utils';
 import { MESES } from '../components/workflow/types';
@@ -46,18 +50,38 @@ import {
   resolveMonthlyStatus
 } from '../components/workflow/RecurringModuleTables';
 import WorkflowDetailModal from '../components/workflow/WorkflowDetailModal';
+import NovaTarefaModal from '../components/central-tarefas/NovaTarefaModal';
+import PageHeroBanner from '../components/PageHeroBanner';
 import GanttTimeline, {
   CalendarScheduleItem,
   CalendarGroupSection,
+  CalendarItemStatus,
   addDays,
   diffDays,
   formatShortDate
 } from '../components/calendar/GanttTimeline';
 
 type ZoomRange = '1m' | '3m' | '6m' | '1y';
-type ModuleFilter = 'todos' | 'fase_1' | 'fase_2' | 'fase_3';
+type ModuleFilter = 'todos' | 'fase_1' | 'fase_2' | 'fase_3' | 'central_tarefas';
 type GroupByMode = 'cliente' | 'modulo';
 type KpiFilterMode = 'todos' | 'proximas_15d' | 'atraso' | 'periodo' | 'concluidas';
+
+const INTERNAL_DEMANDS_GROUP_ID = '__demandas_internas__';
+const INTERNAL_DEMANDS_LABEL = 'Demandas Internas';
+
+const TASK_STATUS_LABEL_MAP: Record<CentralTarefaStatus, string> = {
+  backlog: 'Backlog',
+  todo: 'A Fazer',
+  in_progress: 'Em Andamento',
+  in_review: 'Revisão',
+  done: 'Concluído'
+};
+
+function mapTaskStatusToCalendarStatus(status: CentralTarefaStatus): CalendarItemStatus {
+  if (status === 'done') return 'concluido';
+  if (status === 'in_progress' || status === 'in_review') return 'em_andamento';
+  return 'pendente';
+}
 
 function parseIsoLocal(dateStr?: string | null): Date | null {
   if (!dateStr || typeof dateStr !== 'string') return null;
@@ -105,10 +129,12 @@ export default function Calendario() {
   const { getUserName } = useAuth();
 
   const [clients, setClients] = useState<Client[]>([]);
+  const [allClients, setAllClients] = useState<Client[]>([]);
   const [phases, setPhases] = useState<WorkflowPhase[]>([]);
   const [assignments, setAssignments] = useState<WorkflowAssignment[]>([]);
   const [members, setMembers] = useState<TeamMember[]>([]);
   const [pipelines, setPipelines] = useState<WorkflowPipeline[]>([]);
+  const [tarefas, setTarefas] = useState<CentralTarefa[]>([]);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -125,7 +151,12 @@ export default function Calendario() {
   const [selectedMemberId, setSelectedMemberId] = useState<string>('todos');
   const [searchTerm, setSearchTerm] = useState('');
   const [includeKickoff, setIncludeKickoff] = useState<boolean>(false);
+  const [includeTasks, setIncludeTasks] = useState<boolean>(true);
   const [kpiFilter, setKpiFilter] = useState<KpiFilterMode>('periodo');
+
+  // Modal Edição de Tarefa (Central de Tarefas)
+  const [taskModalOpen, setTaskModalOpen] = useState(false);
+  const [editingTask, setEditingTask] = useState<CentralTarefa | null>(null);
 
   // Modal Detalhes (mesmo popup do Cliente Recorrente)
   const [detailModalOpen, setDetailModalOpen] = useState(false);
@@ -159,7 +190,8 @@ export default function Calendario() {
         { data: clientsData, error: clientErr },
         { data: membersData, error: memErr },
         { data: assignData, error: assErr },
-        { data: pipeData, error: pipeErr }
+        { data: pipeData, error: pipeErr },
+        { data: tarefasData, error: tarefasErr }
       ] = await Promise.all([
         supabase.from('workflow_phases').select('*').order('ordem', { ascending: true }),
         supabase.from('clients').select('*').order('razao_social'),
@@ -167,7 +199,16 @@ export default function Calendario() {
         supabase
           .from('workflow_assignments')
           .select('*, responsavel_principal:team_members!responsavel_principal_id(*), responsavel_backup:team_members!responsavel_backup_id(*)'),
-        supabase.from('workflow_pipelines').select('*')
+        supabase.from('workflow_pipelines').select('*'),
+        supabase
+          .from('central_tarefas')
+          .select(`
+            *,
+            client:clients(*),
+            responsavel:team_members!responsavel_id(*),
+            responsavel_revisao:team_members!responsavel_revisao_id(*)
+          `)
+          .order('data_vencimento', { ascending: true, nullsFirst: false })
       ]);
 
       if (phaseErr) console.error('Erro ao buscar fases:', phaseErr);
@@ -175,12 +216,16 @@ export default function Calendario() {
       if (memErr) console.error('Erro ao carregar membros:', memErr);
       if (assErr) console.error('Erro ao carregar responsáveis:', assErr);
       if (pipeErr) throw pipeErr;
+      if (tarefasErr) console.error('Erro ao carregar tarefas da Central:', tarefasErr);
 
+      const loadedClients = (clientsData || []) as Client[];
       setPhases(phasesData || []);
-      setClients((clientsData || []).filter((c: Client) => isActiveRecurringClient(c)));
+      setAllClients(loadedClients);
+      setClients(loadedClients.filter((c: Client) => isActiveRecurringClient(c)));
       setMembers(membersData || []);
       setAssignments(assignData || []);
       setPipelines(pipeData || []);
+      setTarefas((tarefasData as CentralTarefa[]) || []);
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err);
       console.error('Erro ao carregar calendário:', message);
@@ -391,8 +436,59 @@ export default function Calendario() {
       });
     });
 
+    // 4. Central de Tarefas (vinculadas a empresas ativas ou "Demandas Internas")
+    if (includeTasks || moduleFilter === 'central_tarefas') {
+      tarefas.forEach((tarefa) => {
+        if (tarefa.client && isClientArchived(tarefa.client)) return;
+
+        const parsedStart = parseIsoLocal(tarefa.data_inicio);
+        const parsedEnd = parseIsoLocal(tarefa.data_vencimento);
+        if (!parsedStart && !parsedEnd) return;
+
+        let startDate = parsedStart || parsedEnd!;
+        let endDate = parsedEnd || parsedStart!;
+        if (endDate < startDate) {
+          const tmp = startDate;
+          startDate = endDate;
+          endDate = tmp;
+        }
+
+        const calStatus = mapTaskStatusToCalendarStatus(tarefa.status);
+        const isOverdue = calStatus !== 'concluido' && endDate < today;
+        const daysUntilEnd = diffDays(today, endDate);
+        const isUpcomingSoon = calStatus !== 'concluido' && daysUntilEnd >= 0 && daysUntilEnd <= 15;
+
+        const respList: TeamMember[] = [];
+        if (tarefa.responsavel) respList.push(tarefa.responsavel);
+        if (tarefa.responsavel_revisao && tarefa.responsavel_revisao.id !== tarefa.responsavel?.id) {
+          respList.push(tarefa.responsavel_revisao);
+        }
+
+        items.push({
+          id: `tarefa-${tarefa.id}`,
+          client: tarefa.client || null,
+          clientDisplayName: tarefa.client?.razao_social || INTERNAL_DEMANDS_LABEL,
+          grupo: 'central_tarefas',
+          grupoLabel: 'Central Tarefas',
+          stepNum: 0,
+          title: tarefa.titulo,
+          startDate,
+          endDate,
+          isMilestone: startDate.getTime() === endDate.getTime(),
+          status: calStatus,
+          isOverdue,
+          isUpcomingSoon,
+          responsibles: respList,
+          notes: tarefa.descricao || undefined,
+          tarefa,
+          taskStatusLabel: TASK_STATUS_LABEL_MAP[tarefa.status],
+          gutScore: tarefa.gut_score
+        });
+      });
+    }
+
     return items;
-  }, [clients, pipelines, fasesDiagnostico, fasesPlanoAcao, fasesGovernanca, members, assignments, includeKickoff, today]);
+  }, [clients, pipelines, tarefas, fasesDiagnostico, fasesPlanoAcao, fasesGovernanca, members, assignments, includeKickoff, includeTasks, moduleFilter, today]);
 
   // Aplica filtros de módulo, responsável e busca
   const filteredItems = useMemo(() => {
@@ -412,10 +508,11 @@ export default function Calendario() {
       }
 
       if (term) {
+        const clientName = (item.client?.razao_social || item.clientDisplayName || '').toLowerCase();
         const matchesClient =
-          item.client.razao_social.toLowerCase().includes(term) ||
-          item.client.cnpj.includes(searchTerm) ||
-          (item.client.nome_grupo && item.client.nome_grupo.toLowerCase().includes(term));
+          clientName.includes(term) ||
+          Boolean(item.client?.cnpj && item.client.cnpj.includes(searchTerm)) ||
+          Boolean(item.client?.nome_grupo && item.client.nome_grupo.toLowerCase().includes(term));
         const matchesTitle = item.title.toLowerCase().includes(term);
         const matchesResp = item.responsibles.some(m => m.nome.toLowerCase().includes(term));
         if (!matchesClient && !matchesTitle && !matchesResp) return false;
@@ -525,6 +622,12 @@ export default function Calendario() {
           title: 'Fase 3 — Governança',
           badge: 'Governança',
           badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200'
+        },
+        {
+          key: 'central_tarefas',
+          title: 'Central de Tarefas',
+          badge: 'Tarefas',
+          badgeClass: 'bg-violet-50 text-violet-700 border-violet-200'
         }
       ];
 
@@ -536,10 +639,13 @@ export default function Calendario() {
                 ? it.grupo === 'fase_1' || it.grupo === 'kickoff'
                 : it.grupo === def.key
             )
-            .map(it => ({
-              ...it,
-              title: `${it.client.razao_social.split(' ')[0]} • ${it.title}`
-            }))
+            .map(it => {
+              const prefix = (it.client?.razao_social || it.clientDisplayName || INTERNAL_DEMANDS_LABEL).split(' ')[0];
+              return {
+                ...it,
+                title: `${prefix} • ${it.title}`
+              };
+            })
             .sort(sortByProximity);
 
           return {
@@ -553,14 +659,15 @@ export default function Calendario() {
         .filter(g => g.items.length > 0);
     }
 
-    // Agrupamento por Cliente (default)
-    const map = new Map<string, { client: Client; items: CalendarScheduleItem[] }>();
+    // Agrupamento por Cliente (default) + grupo próprio "Demandas Internas"
+    const map = new Map<string, { client: Client | null; items: CalendarScheduleItem[] }>();
     windowItems.forEach((it) => {
-      const existing = map.get(it.client.id);
+      const key = it.client ? it.client.id : INTERNAL_DEMANDS_GROUP_ID;
+      const existing = map.get(key);
       if (existing) {
         existing.items.push(it);
       } else {
-        map.set(it.client.id, { client: it.client, items: [it] });
+        map.set(key, { client: it.client, items: [it] });
       }
     });
 
@@ -575,8 +682,28 @@ export default function Calendario() {
       return best;
     };
 
-    return Array.from(map.values())
-      .map(({ client, items }) => {
+    return Array.from(map.entries())
+      .map(([groupId, { client, items }]) => {
+        if (!client) {
+          return {
+            id: groupId,
+            title: INTERNAL_DEMANDS_LABEL,
+            badge: 'Interno',
+            badgeClass: 'bg-violet-50 text-violet-700 border-violet-200',
+            items: [...items].sort(sortByProximity)
+          };
+        }
+
+        if (client.tipo_contrato === 'poc') {
+          return {
+            id: client.id,
+            title: client.razao_social,
+            badge: 'POC',
+            badgeClass: 'bg-amber-50 text-amber-700 border-amber-200',
+            items: [...items].sort(sortByProximity)
+          };
+        }
+
         const regimeKey = (client.regime || getRegimeFromSegmento(client.segmento)) as RegimeEnum;
         const regConf = REGIMES_CONFIG[regimeKey] || REGIMES_CONFIG.regular;
         return {
@@ -588,6 +715,8 @@ export default function Calendario() {
         };
       })
       .sort((a, b) => {
+        if (a.id === INTERNAL_DEMANDS_GROUP_ID && b.id !== INTERNAL_DEMANDS_GROUP_ID) return 1;
+        if (b.id === INTERNAL_DEMANDS_GROUP_ID && a.id !== INTERNAL_DEMANDS_GROUP_ID) return -1;
         const scoreA = getGroupUrgencyScore(a.items);
         const scoreB = getGroupUrgencyScore(b.items);
         if (scoreA !== scoreB) return scoreA - scoreB;
@@ -607,10 +736,18 @@ export default function Calendario() {
   }, [windowItems, today]);
 
   // ────────────────────────────────────────────────
-  // Abrir Popup (WorkflowDetailModal) ao clicar na barra/linha
+  // Abrir Popup (WorkflowDetailModal ou NovaTarefaModal) ao clicar na barra/linha
   // ────────────────────────────────────────────────
   const openItemModal = (item: CalendarScheduleItem) => {
-    const grupo: FaseGrupoEnum = item.grupo === 'kickoff' ? 'fase_1' : item.grupo;
+    if (item.grupo === 'central_tarefas' && item.tarefa) {
+      setEditingTask(item.tarefa);
+      setTaskModalOpen(true);
+      return;
+    }
+
+    if (!item.client) return;
+
+    const grupo: FaseGrupoEnum = item.grupo === 'kickoff' ? 'fase_1' : item.grupo === 'central_tarefas' ? 'fase_1' : item.grupo;
     const stepNum = grupo === 'fase_1' ? item.stepNum : 1;
     const month = grupo === 'fase_1' ? null : (item.month || 1);
     const yearRef = item.year || today.getFullYear();
@@ -868,30 +1005,74 @@ export default function Calendario() {
     }
   };
 
-  return (
-    <div className="flex flex-col w-full h-full relative p-2 gap-6 animate-in fade-in duration-300">
-      {/* Cabeçalho */}
-      <div className="flex flex-col gap-4 pb-4 border-b border-slate-200">
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
-          <div className="flex flex-col gap-1">
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-semibold text-indigo-600 tracking-widest uppercase">Módulo</span>
-              <span className="text-slate-300">•</span>
-              <span className="text-xs font-medium text-slate-500">Calendário de Entregas</span>
-            </div>
-            <h1 className="text-3xl font-bold text-slate-900 leading-tight">Calendário</h1>
-            <p className="text-slate-600 text-sm max-w-2xl mt-0.5">
-              Acompanhe na linha do tempo as entregas agendadas de <strong>Diagnóstico</strong>, <strong>Plano de Ação</strong> e <strong>Governança</strong> com foco nas datas próximas.
-            </p>
-          </div>
+  // Salvar edição de Tarefa da Central direto do Calendário
+  const handleSaveCalendarTask = async (payload: {
+    id?: string;
+    titulo: string;
+    descricao?: string | null;
+    client_id?: string | null;
+    responsavel_id?: string | null;
+    responsavel_revisao_id?: string | null;
+    status: CentralTarefaStatus;
+    gravidade: number;
+    urgencia: number;
+    tendencia: number;
+    data_inicio?: string | null;
+    data_vencimento?: string | null;
+  }) => {
+    if (!payload.id) return;
+    const { error: upErr } = await supabase
+      .from('central_tarefas')
+      .update({
+        titulo: payload.titulo,
+        descricao: payload.descricao || null,
+        client_id: payload.client_id || null,
+        responsavel_id: payload.responsavel_id || null,
+        responsavel_revisao_id: payload.responsavel_revisao_id || null,
+        status: payload.status,
+        gravidade: payload.gravidade,
+        urgencia: payload.urgencia,
+        tendencia: payload.tendencia,
+        data_inicio: payload.data_inicio || null,
+        data_vencimento: payload.data_vencimento || null,
+        updated_at: new Date().toISOString()
+      })
+      .eq('id', payload.id);
 
+    if (upErr) throw upErr;
+
+    await logActivity({
+      titulo: 'Tarefa Atualizada via Calendário',
+      descricao: `Tarefa "${payload.titulo}" atualizada diretamente na linha do tempo`,
+      tipo_log: 'info',
+      client_id: payload.client_id || null,
+      usuario_nome: getUserName()
+    });
+
+    await fetchData(true);
+    window.dispatchEvent(new CustomEvent('calendario-updated'));
+  };
+
+  return (
+    <div className="flex flex-col w-full h-full relative py-2 gap-6 animate-in fade-in duration-300">
+      {/* Cabeçalho Hero Padronizado */}
+      <PageHeroBanner
+        icon={CalendarDays}
+        badge="Calendário de Entregas"
+        title="Calendário"
+        description={
+          <>
+            Acompanhe na linha do tempo as entregas agendadas de <strong>Diagnóstico</strong>, <strong>Plano de Ação</strong>, <strong>Governança</strong> e <strong>Central de Tarefas</strong> com foco nas datas próximas.
+          </>
+        }
+        rightContent={
           <div className="flex items-center gap-2 flex-wrap">
             {/* Navegação de Período */}
-            <div className="flex items-center bg-white border border-slate-200 rounded-xl p-1 shadow-sm">
+            <div className="flex items-center bg-white/10 backdrop-blur-md border border-white/15 rounded-2xl p-1">
               <button
                 type="button"
                 onClick={() => handleShiftWindow(-1)}
-                className="p-1.5 text-slate-600 hover:text-indigo-700 hover:bg-indigo-50 rounded-lg transition-colors cursor-pointer"
+                className="p-2 text-indigo-200 hover:text-white hover:bg-white/10 rounded-xl transition-colors cursor-pointer"
                 title="Período Anterior"
               >
                 <ChevronLeft className="w-4 h-4" />
@@ -899,7 +1080,7 @@ export default function Calendario() {
               <button
                 type="button"
                 onClick={handleGoToday}
-                className="px-3 py-1 text-xs font-bold text-slate-800 hover:text-indigo-700 hover:bg-indigo-50 rounded-lg transition-colors cursor-pointer"
+                className="px-3.5 py-1.5 text-xs font-bold text-white hover:bg-white/10 rounded-xl transition-colors cursor-pointer whitespace-nowrap"
                 title="Centralizar em Hoje"
               >
                 Hoje ({formatShortDate(today)})
@@ -907,7 +1088,7 @@ export default function Calendario() {
               <button
                 type="button"
                 onClick={() => handleShiftWindow(1)}
-                className="p-1.5 text-slate-600 hover:text-indigo-700 hover:bg-indigo-50 rounded-lg transition-colors cursor-pointer"
+                className="p-2 text-indigo-200 hover:text-white hover:bg-white/10 rounded-xl transition-colors cursor-pointer"
                 title="Próximo Período"
               >
                 <ChevronRight className="w-4 h-4" />
@@ -917,23 +1098,25 @@ export default function Calendario() {
             <button
               type="button"
               onClick={() => fetchData(false)}
-              className="flex items-center gap-1.5 px-3.5 py-2 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 rounded-xl text-xs font-semibold shadow-sm transition-colors cursor-pointer"
+              className="flex items-center gap-1.5 px-4 py-2.5 bg-white/10 hover:bg-white/20 border border-white/15 text-white rounded-2xl text-xs font-semibold backdrop-blur-md transition-colors cursor-pointer"
             >
-              <RefreshCw className={cn('w-3.5 h-3.5 text-indigo-600', loading && 'animate-spin')} />
-              Atualizar
+              <RefreshCw className={cn('w-3.5 h-3.5 text-indigo-300', loading && 'animate-spin')} />
+              <span>Atualizar</span>
             </button>
           </div>
-        </div>
+        }
+      />
 
-        {/* Barra de Controles */}
-        <div className="flex flex-wrap items-center gap-2.5">
+      {/* Barra de Controles */}
+      <div className="flex flex-wrap items-center gap-2.5 bg-white p-3.5 rounded-2xl border border-slate-200 shadow-2xs">
           {/* Filtro por Módulo */}
           <div className="bg-slate-100 p-1 rounded-xl flex items-center gap-1 border border-slate-200 overflow-x-auto">
             {[
               { id: 'todos' as const, label: 'Todos', icon: Layers },
               { id: 'fase_1' as const, label: 'Diagnóstico', icon: Compass },
               { id: 'fase_2' as const, label: 'Plano de Ação', icon: FileCheck },
-              { id: 'fase_3' as const, label: 'Governança', icon: ShieldCheck }
+              { id: 'fase_3' as const, label: 'Governança', icon: ShieldCheck },
+              { id: 'central_tarefas' as const, label: 'Tarefas', icon: KanbanSquare }
             ].map((tab) => {
               const Icon = tab.icon;
               const isActive = moduleFilter === tab.id;
@@ -1018,8 +1201,24 @@ export default function Calendario() {
             Kick-off
           </button>
 
+          {/* Toggle Central de Tarefas */}
+          <button
+            type="button"
+            onClick={() => setIncludeTasks(v => !v)}
+            className={cn(
+              'px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors cursor-pointer inline-flex items-center gap-1.5',
+              includeTasks || moduleFilter === 'central_tarefas'
+                ? 'bg-violet-50 text-violet-700 border-violet-200'
+                : 'bg-white text-slate-500 border-slate-200 hover:bg-slate-50'
+            )}
+            title="Exibir ou ocultar tarefas agendadas da Central de Tarefas"
+          >
+            <KanbanSquare className="w-3.5 h-3.5" />
+            <span>Tarefas</span>
+          </button>
+
           {/* Busca */}
-          <div className="flex items-center px-3 py-1.5 bg-white border border-slate-200 rounded-xl shadow-sm ml-auto w-full sm:w-auto">
+          <div className="flex items-center px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl ml-auto w-full sm:w-auto">
             <Search className="w-4 h-4 text-slate-400 shrink-0" />
             <input
               type="text"
@@ -1030,7 +1229,6 @@ export default function Calendario() {
             />
           </div>
         </div>
-      </div>
 
       {/* 5 Cards de Resumo (KPIs clicáveis para filtrar) */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
@@ -1175,6 +1373,10 @@ export default function Calendario() {
             <span className="w-3 h-2 rounded-full bg-indigo-500" />
             Agendado / Pendente
           </span>
+          <span className="flex items-center gap-1.5 text-violet-700 font-medium">
+            <span className="w-3 h-2 rounded-full bg-violet-500" />
+            Central Tarefas
+          </span>
           <span className="flex items-center gap-1.5 text-rose-700 font-medium">
             <span
               className="w-3 h-2 rounded-full"
@@ -1258,9 +1460,25 @@ export default function Calendario() {
                           className="hover:bg-indigo-50/40 transition-colors cursor-pointer"
                         >
                           <td className="py-2.5 px-4 text-center font-mono text-slate-400">{idx + 1}</td>
-                          <td className="py-2.5 px-4 font-semibold text-slate-900">{item.title}</td>
-                          <td className="py-2.5 px-4 text-slate-700 max-w-[220px] truncate" title={item.client.razao_social}>
-                            {item.client.razao_social}
+                          <td className="py-2.5 px-4 font-semibold text-slate-900">
+                            <div className="flex items-center gap-1.5">
+                              {item.grupo === 'central_tarefas' && (
+                                <KanbanSquare className="w-3.5 h-3.5 text-violet-500 shrink-0" />
+                              )}
+                              <span>{item.title}</span>
+                              {item.grupo === 'central_tarefas' && typeof item.gutScore === 'number' && item.gutScore >= 80 && item.status !== 'concluido' && (
+                                <span className="px-1.5 py-0.5 rounded text-[9px] font-black bg-rose-50 text-rose-700 border border-rose-200">
+                                  GUT {item.gutScore}
+                                </span>
+                              )}
+                            </div>
+                          </td>
+                          <td className="py-2.5 px-4 text-slate-700 max-w-[220px] truncate" title={item.client?.razao_social || item.clientDisplayName || INTERNAL_DEMANDS_LABEL}>
+                            {item.client ? (
+                              item.client.razao_social
+                            ) : (
+                              <span className="italic text-violet-700 font-medium">{INTERNAL_DEMANDS_LABEL}</span>
+                            )}
                           </td>
                           <td className="py-2.5 px-4">
                             <span
@@ -1270,6 +1488,8 @@ export default function Calendario() {
                                   ? 'bg-blue-50 text-blue-700 border-blue-200'
                                   : item.grupo === 'fase_3'
                                   ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                  : item.grupo === 'central_tarefas'
+                                  ? 'bg-violet-50 text-violet-700 border-violet-200'
                                   : 'bg-indigo-50 text-indigo-700 border-indigo-200'
                               )}
                             >
@@ -1291,7 +1511,7 @@ export default function Calendario() {
                                   statusMeta.badgeBorder
                                 )}
                               >
-                                {statusMeta.label}
+                                {item.taskStatusLabel || statusMeta.label}
                               </span>
                             )}
                           </td>
@@ -1350,6 +1570,18 @@ export default function Calendario() {
           onSave={handleSaveDetail}
         />
       )}
+      {/* Popup de Edição de Tarefa da Central de Tarefas */}
+      <NovaTarefaModal
+        isOpen={taskModalOpen}
+        onClose={() => {
+          setTaskModalOpen(false);
+          setEditingTask(null);
+        }}
+        onSave={handleSaveCalendarTask}
+        tarefaToEdit={editingTask}
+        clients={allClients}
+        members={members}
+      />
     </div>
   );
 }

@@ -140,6 +140,7 @@ export default function CentralTarefas() {
     gravidade: number;
     urgencia: number;
     tendencia: number;
+    data_inicio?: string | null;
     data_vencimento?: string | null;
   }) => {
     if (data.id) {

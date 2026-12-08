@@ -18,6 +18,7 @@ interface NovaTarefaModalProps {
     gravidade: number;
     urgencia: number;
     tendencia: number;
+    data_inicio?: string | null;
     data_vencimento?: string | null;
   }) => Promise<void>;
   tarefaToEdit?: CentralTarefa | null;
@@ -44,6 +45,7 @@ export default function NovaTarefaModal({
   const [gravidade, setGravidade] = useState(3);
   const [urgencia, setUrgencia] = useState(3);
   const [tendencia, setTendencia] = useState(3);
+  const [dataInicio, setDataInicio] = useState('');
   const [dataVencimento, setDataVencimento] = useState('');
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -59,6 +61,7 @@ export default function NovaTarefaModal({
       setGravidade(tarefaToEdit.gravidade || 3);
       setUrgencia(tarefaToEdit.urgencia || 3);
       setTendencia(tarefaToEdit.tendencia || 3);
+      setDataInicio(tarefaToEdit.data_inicio || '');
       setDataVencimento(tarefaToEdit.data_vencimento || '');
     } else {
       setTitulo('');
@@ -70,6 +73,7 @@ export default function NovaTarefaModal({
       setGravidade(3);
       setUrgencia(3);
       setTendencia(3);
+      setDataInicio('');
       setDataVencimento('');
     }
     setErrorMsg(null);
@@ -89,6 +93,11 @@ export default function NovaTarefaModal({
       return;
     }
 
+    if (dataInicio && dataVencimento && dataVencimento < dataInicio) {
+      setErrorMsg('A Data de Vencimento deve ser igual ou posterior à Data de Início.');
+      return;
+    }
+
     try {
       setSaving(true);
       setErrorMsg(null);
@@ -103,6 +112,7 @@ export default function NovaTarefaModal({
         gravidade,
         urgencia,
         tendencia,
+        data_inicio: dataInicio || null,
         data_vencimento: dataVencimento || null
       });
       onClose();
@@ -280,11 +290,11 @@ export default function NovaTarefaModal({
             </div>
           </div>
 
-          {/* Status e Data de Vencimento */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          {/* Status e Datas (Início e Vencimento) */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>
               <label className="text-xs font-bold text-slate-700 block mb-1">
-                Status Inicial no Kanban
+                Status no Kanban
               </label>
               <select
                 value={status}
@@ -302,12 +312,26 @@ export default function NovaTarefaModal({
             <div>
               <label className="text-xs font-bold text-slate-700 flex items-center gap-1 mb-1">
                 <Calendar className="w-3.5 h-3.5 text-slate-400" />
-                Data de Vencimento (Prazo)
+                Data de Início
+              </label>
+              <input
+                type="date"
+                value={dataInicio}
+                onChange={(e) => setDataInicio(e.target.value)}
+                className="w-full h-10 px-3 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-100 cursor-pointer text-slate-800 font-mono"
+              />
+            </div>
+
+            <div>
+              <label className="text-xs font-bold text-slate-700 flex items-center gap-1 mb-1">
+                <Calendar className="w-3.5 h-3.5 text-slate-400" />
+                Vencimento (Prazo)
               </label>
               <input
                 type="date"
                 value={dataVencimento}
                 onChange={(e) => setDataVencimento(e.target.value)}
+                min={dataInicio || undefined}
                 className="w-full h-10 px-3 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-100 cursor-pointer text-slate-800 font-mono"
               />
             </div>

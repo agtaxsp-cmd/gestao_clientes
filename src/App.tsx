@@ -7,6 +7,7 @@ import Dashboard from './pages/Dashboard';
 import Clientes from './pages/Clientes';
 import Poc from './pages/Poc';
 import Calendario from './pages/Calendario';
+import StatusReports from './pages/StatusReports';
 import FluxoTrabalho from './pages/FluxoTrabalho';
 import ControleOutorga from './pages/ControleOutorga';
 import CentralTarefas from './pages/CentralTarefas';
@@ -44,7 +45,10 @@ function MainLayout() {
     return <Navigate to="/login" replace />;
   }
 
-  const isWidePage = location.pathname === '/central-tarefas' || location.pathname === '/calendario';
+  const isWidePage =
+    location.pathname === '/central-tarefas' ||
+    location.pathname === '/calendario' ||
+    location.pathname === '/status-reports';
 
   return (
     <div className="flex min-h-screen bg-slate-50 font-sans">
@@ -60,6 +64,7 @@ function MainLayout() {
             <Route path="/clientes" element={<Clientes />} />
             <Route path="/poc" element={<Poc />} />
             <Route path="/calendario" element={<Calendario />} />
+            <Route path="/status-reports" element={<StatusReports />} />
             <Route path="/checklist" element={<Navigate to="/calendario" replace />} />
             <Route path="/fluxo-de-trabalho" element={<FluxoTrabalho />} />
             <Route path="/fluxo-trabalho" element={<Navigate to="/fluxo-de-trabalho" replace />} />

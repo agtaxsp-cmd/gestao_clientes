@@ -3,8 +3,10 @@ import {
   WorkflowPhase,
   WorkflowPipeline,
   FaseGrupoEnum,
+  CentralTarefa,
   getRegimeFromSegmento,
-  isActiveRecurringClient
+  isActiveRecurringClient,
+  isClientArchived
 } from '../types';
 import { diffDays } from '../components/calendar/GanttTimeline';
 import {
@@ -42,8 +44,12 @@ export function countUpcomingDeliveries(
   phases: WorkflowPhase[],
   pipelines: WorkflowPipeline[],
   today: Date,
-  daysAhead = 15
+  daysAhead = 15,
+  tarefas: Pick<CentralTarefa, 'id' | 'client_id' | 'status' | 'data_inicio' | 'data_vencimento'>[] = []
 ): number {
+  const clientById = new Map<string, Client>();
+  clients.forEach(c => clientById.set(c.id, c));
+
   const activeRecurring = clients.filter(c => isActiveRecurringClient(c));
   const f1AllPhases = sortPhasesDeterministic(phases.filter(p => p.grupo_fase === 'fase_1'));
 
@@ -117,6 +123,30 @@ export function countUpcomingDeliveries(
         count++;
       }
     });
+  });
+
+  // 3. Central de Tarefas (com data_vencimento ou data_inicio nos próximos `daysAhead` dias)
+  tarefas.forEach((tarefa) => {
+    if (tarefa.status === 'done') return;
+    if (tarefa.client_id) {
+      const linkedClient = clientById.get(tarefa.client_id);
+      if (linkedClient && isClientArchived(linkedClient)) return;
+    }
+
+    const parsedStart = parseIsoLocal(tarefa.data_inicio);
+    const parsedEnd = parseIsoLocal(tarefa.data_vencimento);
+    if (!parsedStart && !parsedEnd) return;
+
+    const startDate = parsedStart || parsedEnd!;
+    let endDate = parsedEnd || parsedStart!;
+    if (endDate < startDate) {
+      endDate = startDate;
+    }
+
+    const daysLeft = diffDays(today, endDate);
+    if (daysLeft >= 0 && daysLeft <= daysAhead) {
+      count++;
+    }
   });
 
   return count;

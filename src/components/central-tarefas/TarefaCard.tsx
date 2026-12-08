@@ -57,6 +57,14 @@ export default function TarefaCard({ tarefa, onEdit, onDelete, onMoveStatus }: T
     return { formatted: dateStr, isOverdue: false };
   };
 
+  const formatShortDateStr = (dateStr?: string | null) => {
+    if (!dateStr) return null;
+    const parts = dateStr.split('-');
+    if (parts.length === 3) return `${parts[2]}/${parts[1]}/${parts[0]}`;
+    return dateStr;
+  };
+
+  const startFormatted = formatShortDateStr(tarefa.data_inicio);
   const dueInfo = formatDueDate(tarefa.data_vencimento);
 
   return (
@@ -190,15 +198,21 @@ export default function TarefaCard({ tarefa, onEdit, onDelete, onMoveStatus }: T
           </div>
         )}
 
-        {/* Data de Vencimento */}
-        {dueInfo && (
+        {/* Período (Início / Vencimento) */}
+        {(startFormatted || dueInfo) && (
           <div className={cn(
-            "flex items-center gap-1.5 text-[10px] font-mono",
-            dueInfo.isOverdue ? "text-rose-600 font-bold" : "text-slate-500 font-medium"
+            "flex items-center gap-1.5 text-[10px] font-mono flex-wrap",
+            dueInfo?.isOverdue ? "text-rose-600 font-bold" : "text-slate-500 font-medium"
           )}>
             <Calendar className="w-3 h-3 shrink-0" />
-            <span>Prazo: {dueInfo.formatted}</span>
-            {dueInfo.isOverdue && (
+            <span>
+              {startFormatted && dueInfo
+                ? `${startFormatted} → ${dueInfo.formatted}`
+                : startFormatted
+                ? `Início: ${startFormatted}`
+                : `Prazo: ${dueInfo?.formatted}`}
+            </span>
+            {dueInfo?.isOverdue && (
               <span className="px-1.5 py-0.2 rounded bg-rose-100 text-rose-700 text-[9px] font-black uppercase">
                 Atrasada
               </span>

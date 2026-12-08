@@ -38,8 +38,8 @@ export default function GutRankingView({ tarefas, onEdit, onDelete, onMoveStatus
 
   const sorted = useMemo(() => {
     return [...tarefas].sort((a, b) => {
-      let valA: any;
-      let valB: any;
+      let valA: string | number;
+      let valB: string | number;
 
       switch (sortField) {
         case 'gut_score':
@@ -82,13 +82,15 @@ export default function GutRankingView({ tarefas, onEdit, onDelete, onMoveStatus
           valB = b.gut_score || 0;
       }
 
-      if (typeof valA === 'string') {
+      if (typeof valA === 'string' && typeof valB === 'string') {
         const res = valA.localeCompare(valB, 'pt-BR', { sensitivity: 'base' });
         return sortOrder === 'asc' ? res : -res;
       }
 
-      if (valA < valB) return sortOrder === 'asc' ? -1 : 1;
-      if (valA > valB) return sortOrder === 'asc' ? 1 : -1;
+      const numA = Number(valA);
+      const numB = Number(valB);
+      if (numA < numB) return sortOrder === 'asc' ? -1 : 1;
+      if (numA > numB) return sortOrder === 'asc' ? 1 : -1;
       return 0;
     });
   }, [tarefas, sortField, sortOrder]);
@@ -285,12 +287,16 @@ export default function GutRankingView({ tarefas, onEdit, onDelete, onMoveStatus
                     </span>
                   </td>
 
-                  {/* Prazo */}
-                  <td className="px-4 py-3.5 text-center font-mono text-slate-600 text-[11px]">
-                    {tarefa.data_vencimento ? (
+                  {/* Período / Prazo */}
+                  <td className="px-4 py-3.5 text-center font-mono text-slate-600 text-[11px] whitespace-nowrap">
+                    {tarefa.data_inicio || tarefa.data_vencimento ? (
                       <span className="flex items-center justify-center gap-1">
-                        <Calendar className="w-3 h-3 text-slate-400" />
-                        {tarefa.data_vencimento.split('-').reverse().join('/')}
+                        <Calendar className="w-3 h-3 text-slate-400 shrink-0" />
+                        {tarefa.data_inicio && tarefa.data_vencimento
+                          ? `${tarefa.data_inicio.split('-').reverse().join('/')} → ${tarefa.data_vencimento.split('-').reverse().join('/')}`
+                          : tarefa.data_inicio
+                          ? `Início ${tarefa.data_inicio.split('-').reverse().join('/')}`
+                          : tarefa.data_vencimento!.split('-').reverse().join('/')}
                       </span>
                     ) : (
                       <span className="text-slate-300">--/--/----</span>

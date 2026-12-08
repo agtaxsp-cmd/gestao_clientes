@@ -16,6 +16,7 @@ import {
 import { formatCNPJ, formatCNAE, cleanDigits, cn } from '../lib/utils';
 import { archiveClient, reactivateClient } from '../lib/clientArchive';
 import ArchiveClientModal from '../components/ArchiveClientModal';
+import PageHeroBanner from '../components/PageHeroBanner';
 
 export type SortField = 'data_kickoff' | 'razao_social' | 'cnpj' | 'tipo_contrato' | 'status_cliente' | 'regime' | 'segmento';
 export type SortOrder = 'asc' | 'desc';
@@ -412,13 +413,39 @@ export default function Clientes() {
   }, [clients, contratoFilter, statusFilter, search, sortField, sortOrder]);
 
   return (
-    <div className="flex flex-col w-full gap-8 relative">
-      <div>
-        <h1 className="text-[32px] font-semibold text-slate-900 tracking-tight leading-tight mb-2">Gestão de Clientes</h1>
-        <p className="text-slate-600 text-base max-w-3xl">
-          Cadastre e gerencie a carteira de clientes categorizada por <strong>Regime Tributário</strong> e <strong>Segmento</strong>.
-        </p>
-      </div>
+    <div className="flex flex-col w-full gap-6 relative">
+      <PageHeroBanner
+        icon={Building2}
+        badge="Carteira de Clientes"
+        title="Gestão de Clientes"
+        description={
+          <>
+            Cadastre e gerencie a carteira de clientes categorizada por <strong>Regime Tributário</strong>, <strong>Segmento</strong> e <strong>Tipo de Contrato</strong>.
+          </>
+        }
+        rightContent={
+          <div className="grid grid-cols-3 gap-3 bg-white/10 backdrop-blur-md px-4 py-3 rounded-2xl border border-white/10">
+            <div className="flex flex-col">
+              <span className="text-[10px] uppercase font-bold text-slate-300 tracking-wider">Ativos</span>
+              <span className="text-xl font-black text-white leading-tight">
+                {clients.filter(c => !isClientArchived(c)).length}
+              </span>
+            </div>
+            <div className="flex flex-col border-l border-white/10 pl-3">
+              <span className="text-[10px] uppercase font-bold text-indigo-300 tracking-wider">Recorrentes</span>
+              <span className="text-xl font-black text-indigo-200 leading-tight">
+                {clients.filter(c => !isClientArchived(c) && c.tipo_contrato !== 'poc').length}
+              </span>
+            </div>
+            <div className="flex flex-col border-l border-white/10 pl-3">
+              <span className="text-[10px] uppercase font-bold text-amber-300 tracking-wider">POC</span>
+              <span className="text-xl font-black text-amber-200 leading-tight">
+                {clients.filter(c => !isClientArchived(c) && c.tipo_contrato === 'poc').length}
+              </span>
+            </div>
+          </div>
+        }
+      />
 
       {/* Top Section: Form Card (Novo Cadastro / Editar) */}
       <div className="w-full bg-[#f2ecf4] rounded-2xl shadow-sm p-6 relative overflow-hidden group">

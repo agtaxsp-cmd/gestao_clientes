@@ -1,10 +1,10 @@
 import { useEffect, useState, useCallback } from 'react';
 import { NavLink } from 'react-router-dom';
-import { LayoutDashboard, Users, FlaskConical, CalendarDays, GitMerge, Award, KanbanSquare, Archive, Settings, ChevronLeft, ChevronRight, Bell } from 'lucide-react';
+import { LayoutDashboard, Users, FlaskConical, CalendarDays, FileBarChart2, GitMerge, Award, KanbanSquare, Archive, Settings, ChevronLeft, ChevronRight, Bell } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../contexts/AuthContext';
-import { Client, WorkflowPhase, WorkflowPipeline } from '../types';
+import { Client, WorkflowPhase, WorkflowPipeline, CentralTarefa } from '../types';
 import { countUpcomingDeliveries } from '../lib/calendarPeriodCount';
 
 interface SidebarProps {
@@ -25,14 +25,19 @@ export default function Sidebar({ collapsed = false, onToggle }: SidebarProps) {
       const [
         { data: clientsData },
         { data: phasesData },
-        { data: pipeData }
+        { data: pipeData },
+        { data: tarefasData }
       ] = await Promise.all([
         supabase.from('clients').select('id, segmento, regime, tipo_contrato, status_cliente'),
         supabase.from('workflow_phases').select('id, key, nome, ordem, grupo_fase, regime').eq('grupo_fase', 'fase_1'),
         supabase
           .from('workflow_pipelines')
           .select('id, client_id, fase_grupo, status, etapa_atual, start_as_is, start_to_be, datas_etapas, status_etapas, fases_desabilitadas')
-          .in('fase_grupo', ['fase_1', 'fase_2', 'fase_3'])
+          .in('fase_grupo', ['fase_1', 'fase_2', 'fase_3']),
+        supabase
+          .from('central_tarefas')
+          .select('id, client_id, status, data_inicio, data_vencimento')
+          .neq('status', 'done')
       ]);
 
       const now = new Date();
@@ -43,7 +48,8 @@ export default function Sidebar({ collapsed = false, onToggle }: SidebarProps) {
         (phasesData || []) as WorkflowPhase[],
         (pipeData || []) as WorkflowPipeline[],
         today,
-        15
+        15,
+        (tarefasData || []) as Pick<CentralTarefa, 'id' | 'client_id' | 'status' | 'data_inicio' | 'data_vencimento'>[]
       );
       setCalendarPeriodCount(total);
     } catch (err) {
@@ -63,6 +69,7 @@ export default function Sidebar({ collapsed = false, onToggle }: SidebarProps) {
       .channel('sidebar_calendar_count')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'workflow_pipelines' }, fetchCalendarCount)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'clients' }, fetchCalendarCount)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'central_tarefas' }, fetchCalendarCount)
       .subscribe();
 
     return () => {
@@ -75,6 +82,7 @@ export default function Sidebar({ collapsed = false, onToggle }: SidebarProps) {
     { name: 'Dashboard', path: '/', icon: LayoutDashboard },
     { name: 'Cadastro Clientes', path: '/clientes', icon: Users },
     { name: 'Calendário', path: '/calendario', icon: CalendarDays },
+    { name: 'Status Reports', path: '/status-reports', icon: FileBarChart2 },
     { name: 'POC', path: '/poc', icon: FlaskConical },
     { name: 'Cliente Recorrente', path: '/fluxo-de-trabalho', icon: GitMerge },
     { name: 'Controle Outorga', path: '/controle-outorga', icon: Award },

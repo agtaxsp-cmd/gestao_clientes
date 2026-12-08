@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { Save, Users, PlusCircle, Pencil, GitMerge, Trash2, Loader2, X, Plus, Check, ArrowUp, ArrowDown, ShieldCheck, FileCheck, Compass, CheckCircle2, UserPlus, Send, Mail, AlertCircle, Filter, Tag, FlaskConical } from 'lucide-react';
+import { Save, Users, PlusCircle, Pencil, GitMerge, Trash2, Loader2, X, Plus, Check, ArrowUp, ArrowDown, ShieldCheck, FileCheck, Compass, CheckCircle2, UserPlus, Send, Mail, AlertCircle, Filter, Tag, FlaskConical, Settings } from 'lucide-react';
+import PageHeroBanner from '../components/PageHeroBanner';
 import { supabase } from '../lib/supabase';
 import { logActivity } from '../lib/logger';
 import { useAuth } from '../contexts/AuthContext';
@@ -521,37 +522,47 @@ export default function Configuracoes() {
   const phaseGroups: FaseGrupoEnum[] = ['fase_1', 'fase_2', 'fase_3'];
 
   return (
-    <div className="flex flex-col w-full h-full p-2 relative gap-8">
-      {/* Header Superior */}
-      <div className="flex flex-col md:flex-row items-start md:items-center justify-between pb-4 border-b border-slate-200 gap-4">
-        <div className="flex flex-col gap-1">
-          <h1 className="text-3xl font-semibold text-slate-900">Configurações de Fluxo e Responsáveis</h1>
-          <p className="text-slate-600 text-sm">
-            Gerencie as fases do processo distribuídas em 3 blocos estruturais e atribua os responsáveis da equipe.
-          </p>
-        </div>
-        <div className="flex items-center gap-3">
-          <button 
-            onClick={handleSaveAssignments}
-            disabled={savingAssignments}
-            className={cn(
-              "flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold transition-all shadow-sm cursor-pointer disabled:opacity-50",
-              saveSuccess 
-                ? "bg-emerald-600 text-white hover:bg-emerald-700" 
-                : "bg-indigo-700 text-white hover:bg-indigo-800"
-            )}
-          >
-            {savingAssignments ? (
-              <Loader2 className="w-4 h-4 animate-spin" />
-            ) : saveSuccess ? (
-              <CheckCircle2 className="w-4 h-4" />
-            ) : (
-              <Save className="w-4 h-4" />
-            )}
-            {saveSuccess ? 'Atribuições Salvas!' : 'Salvar Todas Atribuições'}
-          </button>
-        </div>
-      </div>
+    <div className="flex flex-col w-full h-full py-2 relative gap-6">
+      {/* Cabeçalho Hero Padronizado */}
+      <PageHeroBanner
+        icon={Settings}
+        badge="Governança Interna"
+        title="Configurações de Fluxo e Responsáveis"
+        description="Gerencie as fases do processo distribuídas em 3 blocos estruturais, membros da equipe e responsáveis padrão."
+        rightContent={
+          <div className="flex items-center gap-3">
+            <div className="bg-white/10 backdrop-blur-md px-4 py-2.5 rounded-2xl border border-white/10 flex items-center gap-3">
+              <div className="flex flex-col">
+                <span className="text-[10px] uppercase font-bold text-slate-300 tracking-wider">Equipe</span>
+                <span className="text-xl font-black text-white leading-tight">{members.length}</span>
+              </div>
+              <div className="flex flex-col border-l border-white/10 pl-3">
+                <span className="text-[10px] uppercase font-bold text-indigo-300 tracking-wider">Etapas</span>
+                <span className="text-xl font-black text-indigo-200 leading-tight">{phases.length}</span>
+              </div>
+            </div>
+            <button
+              onClick={handleSaveAssignments}
+              disabled={savingAssignments}
+              className={cn(
+                "flex items-center gap-2 px-5 py-3 rounded-2xl text-xs font-bold transition-all shadow-md cursor-pointer disabled:opacity-50",
+                saveSuccess
+                  ? "bg-emerald-600 text-white hover:bg-emerald-500 shadow-emerald-600/30"
+                  : "bg-indigo-600 text-white hover:bg-indigo-500 shadow-indigo-600/30"
+              )}
+            >
+              {savingAssignments ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : saveSuccess ? (
+                <CheckCircle2 className="w-4 h-4" />
+              ) : (
+                <Save className="w-4 h-4" />
+              )}
+              <span>{saveSuccess ? 'Atribuições Salvas!' : 'Salvar Atribuições'}</span>
+            </button>
+          </div>
+        }
+      />
 
       {loading ? (
         <div className="flex items-center justify-center p-16 text-slate-500 gap-3">

@@ -52,6 +52,7 @@ export function useCentralTarefas() {
     gravidade: number;
     urgencia: number;
     tendencia: number;
+    data_inicio?: string | null;
     data_vencimento?: string | null;
   }) => {
     try {
@@ -59,6 +60,10 @@ export function useCentralTarefas() {
       const urgencia = Math.min(5, Math.max(1, Number(payload.urgencia) || 1));
       const tendencia = Math.min(5, Math.max(1, Number(payload.tendencia) || 1));
       const gut_score = calculateGutScore(gravidade, urgencia, tendencia);
+
+      if (payload.data_inicio && payload.data_vencimento && payload.data_vencimento < payload.data_inicio) {
+        throw new Error('A Data de Vencimento deve ser igual ou posterior à Data de Início.');
+      }
 
       const { data, error: insertErr } = await supabase
         .from('central_tarefas')
@@ -72,6 +77,7 @@ export function useCentralTarefas() {
           gravidade,
           urgencia,
           tendencia,
+          data_inicio: payload.data_inicio || null,
           data_vencimento: payload.data_vencimento || null
         })
         .select(`
@@ -98,6 +104,7 @@ export function useCentralTarefas() {
         tipo_log: newRecord.gut_score >= 80 ? 'error' : 'info',
         client_id: newRecord.client_id
       });
+      window.dispatchEvent(new CustomEvent('calendario-updated'));
 
       return newRecord;
     } catch (err: unknown) {
@@ -145,6 +152,7 @@ export function useCentralTarefas() {
           client_id: target.client_id
         });
       }
+      window.dispatchEvent(new CustomEvent('calendario-updated'));
     } catch (err: unknown) {
       console.error('Erro ao atualizar status da tarefa:', err);
       // Rollback se falhar
@@ -164,6 +172,7 @@ export function useCentralTarefas() {
     gravidade?: number;
     urgencia?: number;
     tendencia?: number;
+    data_inicio?: string | null;
     data_vencimento?: string | null;
   }) => {
     try {
@@ -171,6 +180,12 @@ export function useCentralTarefas() {
       const gravidade = updates.gravidade !== undefined ? updates.gravidade : (current?.gravidade || 3);
       const urgencia = updates.urgencia !== undefined ? updates.urgencia : (current?.urgencia || 3);
       const tendencia = updates.tendencia !== undefined ? updates.tendencia : (current?.tendencia || 3);
+      const nextInicio = updates.data_inicio !== undefined ? updates.data_inicio : current?.data_inicio;
+      const nextVenc = updates.data_vencimento !== undefined ? updates.data_vencimento : current?.data_vencimento;
+
+      if (nextInicio && nextVenc && nextVenc < nextInicio) {
+        throw new Error('A Data de Vencimento deve ser igual ou posterior à Data de Início.');
+      }
 
       const { data, error: upErr } = await supabase
         .from('central_tarefas')
@@ -204,6 +219,7 @@ export function useCentralTarefas() {
         tipo_log: 'info',
         client_id: updatedRecord.client_id
       });
+      window.dispatchEvent(new CustomEvent('calendario-updated'));
 
       return updatedRecord;
     } catch (err: unknown) {
@@ -234,6 +250,7 @@ export function useCentralTarefas() {
           client_id: deleted.client_id
         });
       }
+      window.dispatchEvent(new CustomEvent('calendario-updated'));
     } catch (err: unknown) {
       console.error('Erro ao excluir tarefa:', err);
       setTarefas(previous);

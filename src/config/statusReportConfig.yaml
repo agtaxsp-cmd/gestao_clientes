@@ -1,0 +1,180 @@
+# Configuração de Status Reports (sem hardcode na camada de UI/Exportação)
+version: "1.0"
+
+brand:
+  name: "AG TaxTech"
+  mark: "AG"
+  subtitle: "Reforma Tributária sobre o Consumo"
+  document_title: "Cronograma e Status do Projeto"
+  footer_prefix: "Documento de acompanhamento do projeto"
+  logo_url: "https://res.cloudinary.com/rqopehao/image/upload/v1785326307/logo_agtaxtech_semfundo_azul_wkahqd.png"
+  labels:
+    periodo_base: "Período-base (AS-IS)"
+    ciclo_mensal: "Ciclo F2/F3"
+  colors:
+    navy: "#0D1B3E"
+    navy_secondary: "#1B2D5C"
+    navy_accent: "#2C4380"
+    orange: "#E8620A"
+    orange_soft: "#FDEBDD"
+    ink: "#0D1B3E"
+    muted: "#5B6783"
+    line: "#E3E7EF"
+    background: "#F4F6FA"
+    card: "#FFFFFF"
+    done: "#1E9E6A"
+    done_soft: "#DDF3EA"
+    doing: "#E8620A"
+    doing_soft: "#FDEBDD"
+    todo: "#9AA6BF"
+    todo_soft: "#EEF1F6"
+    overdue: "#C93C3C"
+    overdue_soft: "#FBE3E3"
+    na: "#94A3B8"
+    na_soft: "#F1F5F9"
+
+default_milestone:
+  label: "CBS em vigor"
+  date: "2027-01-01"
+
+outorga_rules:
+  expiring_warning_days: 15
+  labels:
+    sped: "Outorga SPED (e-CAC)"
+    apuracao_assistida: "Outorga Apuração Assistida"
+  situations:
+    ativa: "Ativa"
+    vencendo: "Vencendo em breve"
+    expirado: "Expirada"
+    pendente: "Pendente de liberação"
+    na: "Não aplicável"
+
+status_labels:
+  concluido:
+    label: "Concluído"
+    color: "#1E9E6A"
+    bg: "#DDF3EA"
+    text: "#14774F"
+  em_andamento:
+    label: "Em andamento"
+    color: "#E8620A"
+    bg: "#FDEBDD"
+    text: "#B84B05"
+  pendente:
+    label: "A iniciar"
+    color: "#9AA6BF"
+    bg: "#EEF1F6"
+    text: "#4E5A75"
+  atraso:
+    label: "Em atraso"
+    color: "#C93C3C"
+    bg: "#FBE3E3"
+    text: "#A32626"
+  critico:
+    label: "Ponto crítico"
+    color: "#C93C3C"
+    bg: "#FBE3E3"
+    text: "#A32626"
+  na:
+    label: "Não se aplica"
+    color: "#94A3B8"
+    bg: "#F1F5F9"
+    text: "#64748B"
+
+task_status_labels:
+  backlog: "Backlog"
+  todo: "A Fazer"
+  in_progress: "Em Andamento"
+  in_review: "Em Revisão"
+  done: "Concluído"
+
+phases:
+  fase_1:
+    code: "F1"
+    label: "Fase 1 · Diagnóstico"
+    short_label: "Diagnóstico"
+    frente_default: "Diagnóstico de Impactos"
+    lead: "Retrato dos tributos atuais (AS-IS) e projeção pelas regras da Reforma Tributária (TO-BE), com impactos financeiros e operacionais."
+    entregavel_default: "Etapa técnica do Diagnóstico"
+  fase_2:
+    code: "F2"
+    label: "Fase 2 · Plano de Ação"
+    short_label: "Plano de Ação"
+    frente_default: "Acompanhamento Mensal — Plano de Ação"
+    lead: "Desdobramento do diagnóstico em plano de ação estruturado por frente de trabalho e acompanhamento contínuo das entregas mensais."
+    entregavel_default: "Acompanhamento mensal do Plano de Ação"
+  fase_3:
+    code: "F3"
+    label: "Fase 3 · Governança e Compliance"
+    short_label: "Governança e Compliance"
+    frente_default: "Ciclo Mensal — Governança e Compliance"
+    lead: "Revisão periódica de conformidade fiscal, governança tributária e monitoramento contínuo de riscos e obrigações."
+    entregavel_default: "Relatório mensal de Governança e Compliance"
+
+phase_step_defaults:
+  outorga_sped:
+    frente: "Preparação"
+    entregavel: "Procuração SPED ativa no e-CAC"
+    descricao_cliente: "Acesso às obrigações acessórias (EFD ICMS/IPI, EFD Contribuições, ECD e ECF)."
+  outorga_apuracao_assistida:
+    frente: "Preparação"
+    entregavel: "Acesso concedido à Apuração Assistida"
+    descricao_cliente: "Habilitação para acompanhamento da apuração assistida junto à Receita Federal."
+  coleta_documental:
+    frente: "Preparação"
+    entregavel: "Base documental validada"
+    descricao_cliente: "Recebimento e validação dos arquivos fiscais e XMLs do período-base."
+  processamento_as_is:
+    frente: "Cenário Atual (AS-IS)"
+    entregavel: "Mapa operacional e raio-x dos tributos atuais"
+    descricao_cliente: "Leitura das escriturações, validação de integridade e mapeamento tributário atual."
+  apresentacao_as_is:
+    frente: "Cenário Atual (AS-IS)"
+    entregavel: "Cenário atual (AS-IS) validado"
+    descricao_cliente: "Revisão conjunta dos números atuais e validação dos agrupamentos operacionais."
+  processamento_to_be:
+    frente: "Cenário Futuro (TO-BE)"
+    entregavel: "Simulação tributária TO-BE"
+    descricao_cliente: "Aplicação das regras de CBS e IBS, créditos, reduções e projeção de impactos."
+  apresentacao_to_be:
+    frente: "Cenário Futuro (TO-BE)"
+    entregavel: "Relatório de impactos e sumário executivo"
+    descricao_cliente: "Apresentação consolidada de impactos em resultado, caixa, margem e próximos passos."
+
+default_areas:
+  - "Diretoria"
+  - "Fiscal"
+  - "Contabilidade"
+  - "Controladoria"
+  - "Financeiro"
+  - "Comercial"
+  - "Compras"
+  - "Operações"
+  - "TI e Sistemas"
+  - "Jurídico"
+  - "RH"
+
+default_rituais:
+  - id: "ritual-status"
+    titulo: "Status report"
+    frequencia: "Semanal"
+    descricao: "Envio semanal com avanço das etapas contratadas, entregas da semana, próximos passos e pendências."
+  - id: "ritual-reuniao"
+    titulo: "Reunião de status"
+    frequencia: "Quinzenal"
+    descricao: "Alinhamento operacional entre coordenação técnica e pontos focais do cliente sobre riscos, desvios e decisões."
+  - id: "ritual-comite"
+    titulo: "Comitê executivo"
+    frequencia: "Mensal"
+    descricao: "Visão executiva para a diretoria sobre avanço por fase, impactos estratégicos e prioridades."
+  - id: "ritual-canal"
+    titulo: "Canal técnico"
+    frequencia: "Sob demanda"
+    descricao: "Suporte ágil para dúvidas operacionais e alinhamentos rápidos entre as equipes."
+
+excel_sheets:
+  resumo: "Resumo Executivo"
+  etapas: "Etapas Contratadas"
+  outorgas: "Outorgas"
+  pendencias: "Tarefas e Pendências"
+  rituais: "Rituais e Governança"

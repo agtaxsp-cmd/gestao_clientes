@@ -1,14 +1,15 @@
 import React, { useMemo, useState } from 'react';
-import { ChevronDown, ChevronRight, User } from 'lucide-react';
-import { Client, TeamMember } from '../../types';
+import { ChevronDown, ChevronRight, User, KanbanSquare } from 'lucide-react';
+import { Client, TeamMember, CentralTarefa } from '../../types';
 import { cn } from '../../lib/utils';
 
-export type CalendarItemGroup = 'kickoff' | 'fase_1' | 'fase_2' | 'fase_3';
+export type CalendarItemGroup = 'kickoff' | 'fase_1' | 'fase_2' | 'fase_3' | 'central_tarefas';
 export type CalendarItemStatus = 'concluido' | 'em_andamento' | 'pendente' | 'na';
 
 export interface CalendarScheduleItem {
   id: string;
-  client: Client;
+  client: Client | null;
+  clientDisplayName?: string;
   grupo: CalendarItemGroup;
   grupoLabel: string;
   stepNum: number;
@@ -23,6 +24,9 @@ export interface CalendarScheduleItem {
   isUpcomingSoon: boolean;
   responsibles: TeamMember[];
   notes?: string;
+  tarefa?: CentralTarefa;
+  taskStatusLabel?: string;
+  gutScore?: number;
 }
 
 export interface CalendarGroupSection {
@@ -156,6 +160,7 @@ export default function GanttTimeline({
     if (item.isOverdue) return 'bg-rose-600';
     if (item.status === 'em_andamento') return 'bg-amber-500';
     if (item.status === 'na') return 'bg-slate-300';
+    if (item.grupo === 'central_tarefas') return 'bg-violet-500';
     return 'bg-indigo-500';
   };
 
@@ -174,6 +179,7 @@ export default function GanttTimeline({
     if (item.isOverdue) return 'bg-rose-600';
     if (item.status === 'em_andamento') return 'bg-amber-500';
     if (item.status === 'na') return 'bg-slate-300';
+    if (item.grupo === 'central_tarefas') return 'bg-violet-500';
     return 'bg-indigo-500';
   };
 
@@ -232,7 +238,7 @@ export default function GanttTimeline({
                   className="absolute top-0.5 -translate-x-1/2 z-20 pointer-events-none"
                 >
                   <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[9px] font-bold bg-rose-700 text-white shadow-xs whitespace-nowrap">
-                    Próx: {nextUpcomingDeadline.client.razao_social.split(' ')[0]} {formatShortDate(nextUpcomingDeadline.endDate)}
+                    Próx: {(nextUpcomingDeadline.client?.razao_social || nextUpcomingDeadline.clientDisplayName || 'Interno').split(' ')[0]} {formatShortDate(nextUpcomingDeadline.endDate)}
                   </span>
                 </div>
               )}
@@ -350,16 +356,29 @@ export default function GanttTimeline({
                             <div className="w-[340px] shrink-0 sticky left-0 z-10 bg-white group-hover/row:bg-indigo-50/30 border-r border-slate-200 pl-7 pr-4 py-2.5 flex items-center justify-between gap-2">
                               <div className="flex items-center gap-2 min-w-0">
                                 <span className={cn('w-2 h-2 rounded-full shrink-0', getDotClass(item))} />
+                                {item.grupo === 'central_tarefas' && (
+                                  <KanbanSquare className="w-3.5 h-3.5 text-violet-500 shrink-0" />
+                                )}
                                 <span className="text-xs font-medium text-slate-800 truncate group-hover/row:text-indigo-700">
                                   {item.title}
                                 </span>
                               </div>
-                              {firstResp && (
-                                <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded shrink-0">
-                                  <User className="w-2.5 h-2.5 text-slate-400" />
-                                  {firstResp}
-                                </span>
-                              )}
+                              <div className="flex items-center gap-1 shrink-0">
+                                {item.grupo === 'central_tarefas' && typeof item.gutScore === 'number' && item.gutScore >= 80 && item.status !== 'concluido' && (
+                                  <span
+                                    className="px-1.5 py-0.5 rounded text-[9px] font-black bg-rose-50 text-rose-700 border border-rose-200"
+                                    title={`Score GUT crítico: ${item.gutScore}`}
+                                  >
+                                    GUT {item.gutScore}
+                                  </span>
+                                )}
+                                {firstResp && (
+                                  <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded shrink-0">
+                                    <User className="w-2.5 h-2.5 text-slate-400" />
+                                    {firstResp}
+                                  </span>
+                                )}
+                              </div>
                             </div>
 
                             {/* Célula da Timeline */}

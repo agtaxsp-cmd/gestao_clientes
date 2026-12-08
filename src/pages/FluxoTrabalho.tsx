@@ -11,7 +11,10 @@ import {
   CheckCircle2,
   Clock,
   AlertCircle,
-  Ban
+  Ban,
+  GitMerge,
+  Hourglass,
+  X
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { logActivity } from '../lib/logger';
@@ -36,6 +39,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { cn } from '../lib/utils';
 import WorkflowDetailModal from '../components/workflow/WorkflowDetailModal';
 import WorkflowAnalyticModal from '../components/workflow/WorkflowAnalyticModal';
+import PageHeroBanner from '../components/PageHeroBanner';
 import {
   DiagnosticoTableView,
   MonthlyModuleTableView,
@@ -46,6 +50,16 @@ import {
 import { MESES } from '../components/workflow/types';
 
 type ModuleTab = 'fase_1' | 'fase_2' | 'fase_3' | 'cronograma';
+type KpiFilterKey =
+  | 'todos'
+  | 'concluido'
+  | 'em_andamento'
+  | 'pendente'
+  | 'nao_iniciado'
+  | 'na'
+  | 'as_is'
+  | 'to_be'
+  | 'sem_marcos';
 
 const MODULE_TABS: {
   id: ModuleTab;
@@ -79,6 +93,7 @@ export default function FluxoTrabalho() {
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedRegime, setSelectedRegime] = useState<string>('todos');
   const [selectedSegment, setSelectedSegment] = useState<string>('todos');
+  const [kpiFilter, setKpiFilter] = useState<KpiFilterKey>('todos');
 
   // Modal Detalhes da Etapa / Mês
   const [detailModalOpen, setDetailModalOpen] = useState(false);
@@ -802,7 +817,100 @@ export default function FluxoTrabalho() {
     }
   };
 
-  // Estatísticas para os 4 Cards de Resumo (estilo Checklist)
+  // Resetar filtro de KPI ao trocar de módulo
+  useEffect(() => {
+    setKpiFilter('todos');
+  }, [activeModule]);
+
+  const handleToggleKpi = (key: KpiFilterKey) => {
+    setKpiFilter(prev => (prev === key && key !== 'todos' ? 'todos' : key));
+  };
+
+  // Classificação de cada cliente para o módulo ativo (usada nos KPIs e na filtragem clicável)
+  const clientKpiBuckets = useMemo(() => {
+    const map = new Map<string, Set<KpiFilterKey>>();
+
+    filteredClients.forEach((c) => {
+      const buckets = new Set<KpiFilterKey>(['todos']);
+      const pipeF1 = pipelines.find(p => p.client_id === c.id && p.fase_grupo === 'fase_1');
+
+      if (activeModule === 'fase_1') {
+        if (pipeF1?.fases_desabilitadas?.['fase_1']) {
+          buckets.add('na');
+        } else {
+          const cPhases = getClientPhasesForGroup(c, 'fase_1');
+          const totalSteps = cPhases.length || 7;
+          let doneCount = 0;
+          let inProgCount = 0;
+          let pendingStepsCount = 0;
+
+          cPhases.forEach((_, idx) => {
+            const st = resolvePhase1StepStatus(pipeF1, idx + 1);
+            if (st === 'concluido' || st === 'na') doneCount++;
+            else if (st === 'em_andamento') inProgCount++;
+            else pendingStepsCount++;
+          });
+
+          const isCompleted = pipeF1?.status === 'concluido' || (totalSteps > 0 && doneCount === totalSteps);
+          if (isCompleted) {
+            buckets.add('concluido');
+          } else {
+            if (doneCount > 0 || inProgCount > 0) {
+              buckets.add('em_andamento');
+            } else {
+              buckets.add('nao_iniciado');
+            }
+            if (pendingStepsCount > 0 || !isCompleted) {
+              buckets.add('pendente');
+            }
+          }
+        }
+      } else if (activeModule === 'fase_2' || activeModule === 'fase_3') {
+        if (pipeF1?.fases_desabilitadas?.[activeModule]) {
+          buckets.add('na');
+        } else {
+          let hasDone = false;
+          let hasInProg = false;
+          let hasPending = false;
+          MESES.forEach((m) => {
+            const mp = pipelines.find(
+              p =>
+                p.client_id === c.id &&
+                p.fase_grupo === activeModule &&
+                p.ano_referencia === selectedYear &&
+                p.mes_referencia === m.id
+            );
+            const st = resolveMonthlyStatus(mp);
+            if (st === 'concluido') hasDone = true;
+            else if (st === 'em_andamento') hasInProg = true;
+            else if (st === 'pendente') hasPending = true;
+          });
+          if (hasDone) buckets.add('concluido');
+          if (hasInProg) buckets.add('em_andamento');
+          if (hasPending) buckets.add('pendente');
+        }
+      } else {
+        const asIs = pipeF1?.start_as_is || pipeF1?.datas_etapas?.['5']?.data_inicio || pipeF1?.datas_etapas?.['5']?.data_fim;
+        const toBe = pipeF1?.start_to_be || pipeF1?.datas_etapas?.['7']?.data_inicio || pipeF1?.datas_etapas?.['7']?.data_fim;
+        if (asIs) buckets.add('as_is');
+        if (toBe) buckets.add('to_be');
+        if (!asIs || !toBe) buckets.add('pendente');
+        if (!asIs && !toBe) buckets.add('sem_marcos');
+      }
+
+      map.set(c.id, buckets);
+    });
+
+    return map;
+  }, [activeModule, filteredClients, pipelines, selectedYear, fasesDiagnostico]);
+
+  // Clientes exibidos na tabela após aplicar o filtro do KPI clicado
+  const kpiFilteredClients = useMemo(() => {
+    if (kpiFilter === 'todos') return filteredClients;
+    return filteredClients.filter(c => clientKpiBuckets.get(c.id)?.has(kpiFilter));
+  }, [filteredClients, kpiFilter, clientKpiBuckets]);
+
+  // Estatísticas para os 5 Cards de Resumo clicáveis (estilo Calendário)
   const moduleSummary = useMemo(() => {
     const total = filteredClients.length;
 
@@ -810,41 +918,80 @@ export default function FluxoTrabalho() {
       let concluidos = 0;
       let emAndamento = 0;
       let pendentes = 0;
+      let naoIniciados = 0;
 
       filteredClients.forEach((c) => {
-        const pipe = pipelines.find(p => p.client_id === c.id && p.fase_grupo === 'fase_1');
-        if (pipe?.fases_desabilitadas?.['fase_1']) return;
-        const cPhases = getClientPhasesForGroup(c, 'fase_1');
-        const totalSteps = cPhases.length || 7;
-        let doneCount = 0;
-        let inProgCount = 0;
-
-        cPhases.forEach((_, idx) => {
-          const st = resolvePhase1StepStatus(pipe, idx + 1);
-          if (st === 'concluido' || st === 'na') doneCount++;
-          else if (st === 'em_andamento') inProgCount++;
-        });
-
-        if (pipe?.status === 'concluido' || (totalSteps > 0 && doneCount === totalSteps)) {
-          concluidos++;
-        } else if (doneCount > 0 || inProgCount > 0) {
-          emAndamento++;
-        } else {
-          pendentes++;
-        }
+        const b = clientKpiBuckets.get(c.id);
+        if (!b) return;
+        if (b.has('concluido')) concluidos++;
+        if (b.has('em_andamento')) emAndamento++;
+        if (b.has('pendente')) pendentes++;
+        if (b.has('nao_iniciado')) naoIniciados++;
       });
 
       return [
-        { label: 'Total de Clientes', value: total, icon: Building2, bg: 'bg-indigo-50', text: 'text-indigo-600' },
-        { label: 'Diagnóstico Concluído', value: concluidos, icon: CheckCircle2, bg: 'bg-emerald-50', text: 'text-emerald-600' },
-        { label: 'Em Andamento', value: emAndamento, icon: Clock, bg: 'bg-amber-50', text: 'text-amber-600' },
-        { label: 'Não Iniciados', value: pendentes, icon: AlertCircle, bg: 'bg-slate-100', text: 'text-slate-600' }
+        {
+          key: 'todos' as KpiFilterKey,
+          label: 'Total de Clientes',
+          value: total,
+          icon: Building2,
+          bg: 'bg-indigo-50',
+          text: 'text-indigo-600',
+          activeBorder: 'border-indigo-500 ring-2 ring-indigo-500/20 bg-indigo-50/30',
+          hoverBorder: 'hover:border-indigo-300',
+          tooltip: 'Clique para exibir todos os clientes'
+        },
+        {
+          key: 'concluido' as KpiFilterKey,
+          label: 'Diagnóstico Concluído',
+          value: concluidos,
+          icon: CheckCircle2,
+          bg: 'bg-emerald-50',
+          text: 'text-emerald-600',
+          activeBorder: 'border-emerald-500 ring-2 ring-emerald-500/20 bg-emerald-50/30',
+          hoverBorder: 'hover:border-emerald-300',
+          tooltip: 'Clique para filtrar clientes com Diagnóstico concluído'
+        },
+        {
+          key: 'em_andamento' as KpiFilterKey,
+          label: 'Em Andamento',
+          value: emAndamento,
+          icon: Clock,
+          bg: 'bg-amber-50',
+          text: 'text-amber-600',
+          activeBorder: 'border-amber-500 ring-2 ring-amber-500/20 bg-amber-50/30',
+          hoverBorder: 'hover:border-amber-300',
+          tooltip: 'Clique para filtrar clientes com Diagnóstico em andamento'
+        },
+        {
+          key: 'pendente' as KpiFilterKey,
+          label: 'Pendentes',
+          value: pendentes,
+          icon: Hourglass,
+          bg: 'bg-rose-50',
+          text: 'text-rose-600',
+          activeBorder: 'border-rose-500 ring-2 ring-rose-500/20 bg-rose-50/30',
+          hoverBorder: 'hover:border-rose-300',
+          tooltip: 'Clique para filtrar todos os clientes ainda pendentes de conclusão'
+        },
+        {
+          key: 'nao_iniciado' as KpiFilterKey,
+          label: 'Não Iniciados',
+          value: naoIniciados,
+          icon: AlertCircle,
+          bg: 'bg-slate-100',
+          text: 'text-slate-600',
+          activeBorder: 'border-slate-700 ring-2 ring-slate-700/20 bg-slate-50/70',
+          hoverBorder: 'hover:border-slate-400',
+          tooltip: 'Clique para filtrar clientes ainda não iniciados'
+        }
       ];
     }
 
     if (activeModule === 'fase_2' || activeModule === 'fase_3') {
       let monthsDone = 0;
       let monthsInProg = 0;
+      let monthsPending = 0;
       let disabledClients = 0;
 
       filteredClients.forEach((c) => {
@@ -864,37 +1011,146 @@ export default function FluxoTrabalho() {
           const st = resolveMonthlyStatus(mp);
           if (st === 'concluido') monthsDone++;
           else if (st === 'em_andamento') monthsInProg++;
+          else if (st === 'pendente') monthsPending++;
         });
       });
 
       return [
-        { label: 'Total de Clientes', value: total, icon: Building2, bg: 'bg-indigo-50', text: 'text-indigo-600' },
-        { label: `Meses Concluídos (${selectedYear})`, value: monthsDone, icon: CheckCircle2, bg: 'bg-emerald-50', text: 'text-emerald-600' },
-        { label: `Meses em Andamento (${selectedYear})`, value: monthsInProg, icon: Clock, bg: 'bg-amber-50', text: 'text-amber-600' },
-        { label: 'Marcados como N/A', value: disabledClients, icon: Ban, bg: 'bg-slate-100', text: 'text-slate-600' }
+        {
+          key: 'todos' as KpiFilterKey,
+          label: 'Total de Clientes',
+          value: total,
+          icon: Building2,
+          bg: 'bg-indigo-50',
+          text: 'text-indigo-600',
+          activeBorder: 'border-indigo-500 ring-2 ring-indigo-500/20 bg-indigo-50/30',
+          hoverBorder: 'hover:border-indigo-300',
+          tooltip: 'Clique para exibir todos os clientes'
+        },
+        {
+          key: 'concluido' as KpiFilterKey,
+          label: `Meses Concluídos (${selectedYear})`,
+          value: monthsDone,
+          icon: CheckCircle2,
+          bg: 'bg-emerald-50',
+          text: 'text-emerald-600',
+          activeBorder: 'border-emerald-500 ring-2 ring-emerald-500/20 bg-emerald-50/30',
+          hoverBorder: 'hover:border-emerald-300',
+          tooltip: `Clique para filtrar clientes com meses concluídos em ${selectedYear}`
+        },
+        {
+          key: 'em_andamento' as KpiFilterKey,
+          label: `Em Andamento (${selectedYear})`,
+          value: monthsInProg,
+          icon: Clock,
+          bg: 'bg-amber-50',
+          text: 'text-amber-600',
+          activeBorder: 'border-amber-500 ring-2 ring-amber-500/20 bg-amber-50/30',
+          hoverBorder: 'hover:border-amber-300',
+          tooltip: `Clique para filtrar clientes com meses em andamento em ${selectedYear}`
+        },
+        {
+          key: 'pendente' as KpiFilterKey,
+          label: `Pendentes (${selectedYear})`,
+          value: monthsPending,
+          icon: Hourglass,
+          bg: 'bg-rose-50',
+          text: 'text-rose-600',
+          activeBorder: 'border-rose-500 ring-2 ring-rose-500/20 bg-rose-50/30',
+          hoverBorder: 'hover:border-rose-300',
+          tooltip: `Clique para filtrar clientes com meses pendentes em ${selectedYear}`
+        },
+        {
+          key: 'na' as KpiFilterKey,
+          label: 'Marcados como N/A',
+          value: disabledClients,
+          icon: Ban,
+          bg: 'bg-slate-100',
+          text: 'text-slate-600',
+          activeBorder: 'border-slate-700 ring-2 ring-slate-700/20 bg-slate-50/70',
+          hoverBorder: 'hover:border-slate-400',
+          tooltip: 'Clique para filtrar clientes marcados como Não se Aplica nesta fase'
+        }
       ];
     }
 
     // Cronograma
     let withAsIs = 0;
     let withToBe = 0;
+    let pendingMarcos = 0;
     let withoutDates = 0;
     filteredClients.forEach((c) => {
-      const pipe = pipelines.find(p => p.client_id === c.id && p.fase_grupo === 'fase_1');
-      const asIs = pipe?.start_as_is || pipe?.datas_etapas?.['5']?.data_inicio || pipe?.datas_etapas?.['5']?.data_fim;
-      const toBe = pipe?.start_to_be || pipe?.datas_etapas?.['7']?.data_inicio || pipe?.datas_etapas?.['7']?.data_fim;
-      if (asIs) withAsIs++;
-      if (toBe) withToBe++;
-      if (!asIs && !toBe) withoutDates++;
+      const b = clientKpiBuckets.get(c.id);
+      if (!b) return;
+      if (b.has('as_is')) withAsIs++;
+      if (b.has('to_be')) withToBe++;
+      if (b.has('pendente')) pendingMarcos++;
+      if (b.has('sem_marcos')) withoutDates++;
     });
 
     return [
-      { label: 'Total de Clientes', value: total, icon: Building2, bg: 'bg-indigo-50', text: 'text-indigo-600' },
-      { label: 'AS-IS Definido', value: withAsIs, icon: CheckCircle2, bg: 'bg-emerald-50', text: 'text-emerald-600' },
-      { label: 'TO-BE Definido', value: withToBe, icon: Calendar, bg: 'bg-purple-50', text: 'text-purple-600' },
-      { label: 'Sem Marcos Definidos', value: withoutDates, icon: AlertCircle, bg: 'bg-amber-50', text: 'text-amber-600' }
+      {
+        key: 'todos' as KpiFilterKey,
+        label: 'Total de Clientes',
+        value: total,
+        icon: Building2,
+        bg: 'bg-indigo-50',
+        text: 'text-indigo-600',
+        activeBorder: 'border-indigo-500 ring-2 ring-indigo-500/20 bg-indigo-50/30',
+        hoverBorder: 'hover:border-indigo-300',
+        tooltip: 'Clique para exibir todos os clientes'
+      },
+      {
+        key: 'as_is' as KpiFilterKey,
+        label: 'AS-IS Definido',
+        value: withAsIs,
+        icon: CheckCircle2,
+        bg: 'bg-emerald-50',
+        text: 'text-emerald-600',
+        activeBorder: 'border-emerald-500 ring-2 ring-emerald-500/20 bg-emerald-50/30',
+        hoverBorder: 'hover:border-emerald-300',
+        tooltip: 'Clique para filtrar clientes com Apresentação AS-IS definida'
+      },
+      {
+        key: 'to_be' as KpiFilterKey,
+        label: 'TO-BE Definido',
+        value: withToBe,
+        icon: Calendar,
+        bg: 'bg-purple-50',
+        text: 'text-purple-600',
+        activeBorder: 'border-purple-500 ring-2 ring-purple-500/20 bg-purple-50/30',
+        hoverBorder: 'hover:border-purple-300',
+        tooltip: 'Clique para filtrar clientes com Apresentação TO-BE definida'
+      },
+      {
+        key: 'pendente' as KpiFilterKey,
+        label: 'Marcos Pendentes',
+        value: pendingMarcos,
+        icon: Hourglass,
+        bg: 'bg-rose-50',
+        text: 'text-rose-600',
+        activeBorder: 'border-rose-500 ring-2 ring-rose-500/20 bg-rose-50/30',
+        hoverBorder: 'hover:border-rose-300',
+        tooltip: 'Clique para filtrar clientes com AS-IS ou TO-BE pendente de definição'
+      },
+      {
+        key: 'sem_marcos' as KpiFilterKey,
+        label: 'Sem Marcos Definidos',
+        value: withoutDates,
+        icon: AlertCircle,
+        bg: 'bg-amber-50',
+        text: 'text-amber-600',
+        activeBorder: 'border-amber-500 ring-2 ring-amber-500/20 bg-amber-50/30',
+        hoverBorder: 'hover:border-amber-300',
+        tooltip: 'Clique para filtrar clientes sem nenhuma data de marco definida'
+      }
     ];
-  }, [activeModule, filteredClients, pipelines, selectedYear, fasesDiagnostico]);
+  }, [activeModule, filteredClients, pipelines, selectedYear, clientKpiBuckets]);
+
+  const activeKpiLabel = useMemo(
+    () => moduleSummary.find(c => c.key === kpiFilter)?.label || null,
+    [moduleSummary, kpiFilter]
+  );
 
   const availableYears = useMemo(() => {
     const currentYear = new Date().getFullYear();
@@ -909,34 +1165,43 @@ export default function FluxoTrabalho() {
   }, [pipelines, selectedYear]);
 
   return (
-    <div className="flex flex-col w-full h-full relative p-2 gap-6 animate-in fade-in duration-300">
-      {/* Header estilo Checklist + Seletor de Módulos no Topo */}
-      <div className="flex flex-col gap-4 pb-4 border-b border-slate-200">
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
-          <div className="flex flex-col gap-1">
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-semibold text-indigo-600 tracking-widest uppercase">Módulo</span>
-              <span className="text-slate-300">•</span>
-              <span className="text-xs font-medium text-slate-500">Clientes Recorrentes</span>
+    <div className="flex flex-col w-full h-full relative py-2 gap-6 animate-in fade-in duration-300">
+      {/* Cabeçalho Hero Padronizado */}
+      <PageHeroBanner
+        icon={GitMerge}
+        badge="Esteira Recorrente"
+        title="Cliente Recorrente"
+        description={
+          <>
+            Visão consolidada por módulo. Selecione o módulo abaixo e clique em qualquer etapa para editar <strong>status</strong>, <strong>datas</strong>, <strong>responsáveis</strong> e notas.
+          </>
+        }
+        rightContent={
+          <div className="flex items-center gap-2.5">
+            <div className="bg-white/10 backdrop-blur-md px-4 py-2.5 rounded-2xl border border-white/10 flex items-center gap-3">
+              <div className="flex flex-col">
+                <span className="text-[10px] uppercase font-bold text-slate-300 tracking-wider">Recorrentes</span>
+                <span className="text-xl font-black text-white leading-tight">{clients.length}</span>
+              </div>
+              <div className="flex flex-col border-l border-white/10 pl-3">
+                <span className="text-[10px] uppercase font-bold text-indigo-300 tracking-wider">Ano Base</span>
+                <span className="text-xl font-black text-indigo-200 leading-tight">{selectedYear}</span>
+              </div>
             </div>
-            <h1 className="text-3xl font-bold text-slate-900 leading-tight">Cliente Recorrente</h1>
-            <p className="text-slate-600 text-sm max-w-2xl mt-0.5">
-              Visão consolidada por módulo. Selecione o módulo abaixo e clique em qualquer bolinha para editar status, datas, responsáveis e notas.
-            </p>
+            <button
+              type="button"
+              onClick={() => fetchData(false)}
+              className="flex items-center gap-1.5 px-4 py-3 bg-white/10 hover:bg-white/20 border border-white/15 text-white rounded-2xl text-xs font-semibold backdrop-blur-md transition-colors cursor-pointer"
+            >
+              <RefreshCw className={cn('w-3.5 h-3.5 text-indigo-300', loading && 'animate-spin')} />
+              <span>Atualizar</span>
+            </button>
           </div>
+        }
+      />
 
-          <button
-            type="button"
-            onClick={() => fetchData(false)}
-            className="flex items-center gap-1.5 px-3.5 py-2 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 rounded-xl text-xs font-semibold shadow-sm transition-colors cursor-pointer self-start md:self-auto"
-          >
-            <RefreshCw className={cn('w-3.5 h-3.5 text-indigo-600', loading && 'animate-spin')} />
-            Atualizar
-          </button>
-        </div>
-
-        {/* Barra de Controles: Abas de Módulo + Filtros */}
-        <div className="flex flex-wrap items-center gap-3">
+      {/* Barra de Controles: Abas de Módulo + Filtros */}
+      <div className="flex flex-wrap items-center gap-3 bg-white p-3.5 rounded-2xl border border-slate-200 shadow-2xs">
           {/* Seletor de Módulos */}
           <div className="bg-slate-100 p-1 rounded-xl flex items-center gap-1 border border-slate-200 overflow-x-auto">
             {MODULE_TABS.map((tab) => {
@@ -1014,7 +1279,7 @@ export default function FluxoTrabalho() {
           </div>
 
           {/* Busca */}
-          <div className="flex items-center px-3 py-1.5 bg-white border border-slate-200 rounded-xl shadow-sm ml-auto w-full sm:w-auto">
+          <div className="flex items-center px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl ml-auto w-full sm:w-auto">
             <Search className="w-4 h-4 text-slate-400 shrink-0" />
             <input
               type="text"
@@ -1025,28 +1290,53 @@ export default function FluxoTrabalho() {
             />
           </div>
         </div>
-      </div>
 
-      {/* 4 Cards de Resumo (estilo Checklist) */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      {/* 5 Cards de Resumo (KPIs clicáveis para filtrar, estilo Calendário) */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
         {moduleSummary.map((card) => {
           const Icon = card.icon;
+          const isActive = kpiFilter === card.key;
           return (
-            <div
-              key={card.label}
-              className="bg-white rounded-2xl p-5 shadow-sm border border-slate-200 flex items-center gap-4"
+            <button
+              key={card.key}
+              type="button"
+              onClick={() => handleToggleKpi(card.key)}
+              title={card.tooltip}
+              className={cn(
+                'bg-white rounded-2xl p-4 shadow-sm border flex items-center gap-3.5 text-left transition-all cursor-pointer hover:shadow-md',
+                isActive ? card.activeBorder : cn('border-slate-200', card.hoverBorder)
+              )}
             >
-              <div className={cn('w-12 h-12 rounded-full flex items-center justify-center shrink-0', card.bg, card.text)}>
-                <Icon className="w-6 h-6" />
+              <div className={cn('w-11 h-11 rounded-full flex items-center justify-center shrink-0', card.bg, card.text)}>
+                <Icon className="w-5 h-5" />
               </div>
               <div className="min-w-0">
                 <span className="text-xs text-slate-500 font-medium block truncate">{card.label}</span>
                 <h3 className="text-2xl font-bold text-slate-900">{card.value}</h3>
               </div>
-            </div>
+            </button>
           );
         })}
       </div>
+
+      {/* Indicador de filtro KPI ativo */}
+      {kpiFilter !== 'todos' && activeKpiLabel && (
+        <div className="flex items-center justify-between flex-wrap gap-2 px-1 -mt-2">
+          <div className="flex items-center gap-2">
+            <span className="text-xs text-slate-500">
+              Exibindo <strong className="text-slate-800">{kpiFilteredClients.length}</strong> de {filteredClients.length} cliente(s)
+            </span>
+            <button
+              type="button"
+              onClick={() => setKpiFilter('todos')}
+              className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 transition-colors cursor-pointer"
+            >
+              <span>Filtro: {activeKpiLabel}</span>
+              <X className="w-3 h-3" />
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Conteúdo Principal (Tabela do Módulo Ativo) */}
       {loading ? (
@@ -1068,7 +1358,7 @@ export default function FluxoTrabalho() {
         </div>
       ) : activeModule === 'fase_1' ? (
         <DiagnosticoTableView
-          clients={filteredClients}
+          clients={kpiFilteredClients}
           pipelines={pipelines}
           stageColumns={diagnosticoStageColumns}
           members={members}
@@ -1080,7 +1370,7 @@ export default function FluxoTrabalho() {
         />
       ) : activeModule === 'fase_2' || activeModule === 'fase_3' ? (
         <MonthlyModuleTableView
-          clients={filteredClients}
+          clients={kpiFilteredClients}
           pipelines={pipelines}
           grupo={activeModule}
           selectedYear={selectedYear}
@@ -1093,7 +1383,7 @@ export default function FluxoTrabalho() {
         />
       ) : (
         <ScheduleTableView
-          clients={filteredClients}
+          clients={kpiFilteredClients}
           pipelines={pipelines}
           selectedYear={selectedYear}
           getClientPhasesForGroup={getClientPhasesForGroup}
