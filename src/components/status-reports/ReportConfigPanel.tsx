@@ -20,6 +20,7 @@ import {
   WorkflowPhase
 } from '../../types';
 import { getStatusReportConfig } from '../../lib/statusReportConfig';
+import { isOutorgaPhase } from '../../lib/statusReportBuilder';
 import { cn } from '../../lib/utils';
 
 export interface ReportConfigFormState {
@@ -67,7 +68,7 @@ export function buildDefaultConfigState(existing?: ClientReportConfig | null): R
         ? existing.marco_regulatorio_data
         : yamlCfg.default_milestone.date,
     mensagem_executiva: existing?.mensagem_executiva || '',
-    incluir_outorgas: existing?.incluir_outorgas ?? true,
+    incluir_outorgas: false,
     incluir_tarefas_pendentes: existing?.incluir_tarefas_pendentes ?? true,
     incluir_fases_na: existing?.incluir_fases_na ?? false
   };
@@ -290,15 +291,6 @@ export default function ReportConfigPanel({
           </div>
 
           <div className="pt-2 border-t border-slate-100 space-y-2">
-            <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer select-none">
-              <input
-                type="checkbox"
-                checked={value.incluir_outorgas}
-                onChange={(e) => onChange({ ...value, incluir_outorgas: e.target.checked })}
-                className="w-3.5 h-3.5 rounded text-indigo-600 cursor-pointer"
-              />
-              <span>Incluir alertas e controle de Outorgas</span>
-            </label>
             <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer select-none">
               <input
                 type="checkbox"
@@ -621,13 +613,15 @@ export default function ReportConfigPanel({
 
         <div className="space-y-3">
           {[
-            ...f1Phases.map((p, idx) => ({
-              metaKey: `fase_1:${p.key || idx + 1}`,
-              label: `1.${idx + 1} ${p.nome}`,
-              defaultDeliverable:
-                (p.key && yamlCfg.phase_step_defaults[p.key]?.entregavel) ||
-                yamlCfg.phases.fase_1.entregavel_default
-            })),
+            ...f1Phases
+              .filter(p => !isOutorgaPhase(p))
+              .map((p, idx) => ({
+                metaKey: `fase_1:${p.key || idx + 1}`,
+                label: `1.${idx + 1} ${p.nome}`,
+                defaultDeliverable:
+                  (p.key && yamlCfg.phase_step_defaults[p.key]?.entregavel) ||
+                  yamlCfg.phases.fase_1.entregavel_default
+              })),
             {
               metaKey: 'fase_2',
               label: `${yamlCfg.phases.fase_2.label} (Entregas Mensais)`,

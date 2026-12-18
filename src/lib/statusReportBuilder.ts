@@ -8,7 +8,6 @@ import {
   RegimeEnum,
   ReportActivitySnapshot,
   ReportActivityStatus,
-  ReportOutorgaSnapshot,
   ReportPhaseProgress,
   ReportTaskPendingSnapshot,
   StatusReportSnapshot,
@@ -16,8 +15,7 @@ import {
   WorkflowAssignment,
   WorkflowPhase,
   WorkflowPipeline,
-  getRegimeFromSegmento,
-  normalizeStepStatus
+  getRegimeFromSegmento
 } from '../types';
 import { MESES } from '../components/workflow/types';
 import {
@@ -55,7 +53,6 @@ export interface BuildStatusReportParams {
   selectedYear: number;
   selectedTaskIds?: string[] | null; // null = todas pendentes do cliente; array = somente selecionadas
   overrideOptions?: {
-    includeOutorgas?: boolean;
     includeTarefasPendentes?: boolean;
     includeNa?: boolean;
     includePhaseGroups?: ('fase_1' | 'fase_2' | 'fase_3')[];
@@ -72,70 +69,10 @@ function sortPhasesDeterministic(list: WorkflowPhase[]): WorkflowPhase[] {
   });
 }
 
-function formatDateBr(iso?: string | null): string {
-  if (!iso) return '--/--/----';
-  const parts = iso.split('-');
-  if (parts.length !== 3) return iso;
-  return `${parts[2]}/${parts[1]}/${parts[0]}`;
-}
-
-function getApuracaoStepKey(client: Client, pipe?: WorkflowPipeline): string {
-  if (pipe?.datas_etapas?.['3'] || pipe?.status_etapas?.['3']) return '3';
-  if (pipe?.datas_etapas?.['4'] || pipe?.status_etapas?.['4']) return '4';
-  if (pipe?.datas_etapas?.['2'] || pipe?.status_etapas?.['2']) return '2';
-  const cRegime = client.regime || getRegimeFromSegmento(client.segmento);
-  return cRegime === 'diferenciado' ? '3' : '4';
-}
-
-function buildOutorgaSnapshot(
-  tipo: 'sped' | 'apuracao_assistida',
-  stepKey: string,
-  pipe: WorkflowPipeline | undefined,
-  refDateObj: Date
-): ReportOutorgaSnapshot {
-  const yamlCfg = getStatusReportConfig();
-  const warningDays = yamlCfg.outorga_rules.expiring_warning_days;
-  const label = yamlCfg.outorga_rules.labels[tipo];
-
-  const dates = pipe?.datas_etapas?.[stepKey];
-  const dataLiberacao = dates?.data_inicio || null;
-  const dataValidade = dates?.data_fim || null;
-  const normStatus = normalizeStepStatus(pipe?.status_etapas?.[stepKey]);
-
-  const parsedVal = parseIsoLocal(dataValidade);
-  const diasVencimento = parsedVal ? diffDays(refDateObj, parsedVal) : null;
-
-  let situacao: ReportOutorgaSnapshot['situacao'] = 'pendente';
-  if (normStatus === 'na') {
-    situacao = 'na';
-  } else if (diasVencimento !== null) {
-    if (diasVencimento < 0) situacao = 'expirado';
-    else if (diasVencimento <= warningDays) situacao = 'vencendo';
-    else situacao = 'ativa';
-  } else if (normStatus === 'concluido') {
-    situacao = 'ativa';
-  }
-
-  const critico = situacao === 'expirado' || situacao === 'vencendo';
-  let mensagem = `${label}: ${yamlCfg.outorga_rules.situations[situacao]}.`;
-  if (situacao === 'expirado' && dataValidade) {
-    mensagem = `${label} expirou em ${formatDateBr(dataValidade)}. Renovação necessária para manter o cronograma de entregas.`;
-  } else if (situacao === 'vencendo' && dataValidade && diasVencimento !== null) {
-    mensagem = `${label} vence em ${formatDateBr(dataValidade)} (${diasVencimento} dia(s)). Recomenda-se renovação preventiva.`;
-  } else if (situacao === 'ativa' && dataValidade) {
-    mensagem = `${label} vigente até ${formatDateBr(dataValidade)}.`;
-  }
-
-  return {
-    tipo,
-    label,
-    dataLiberacao,
-    dataValidade,
-    diasVencimento,
-    situacao,
-    critico,
-    mensagem
-  };
+export function isOutorgaPhase(phase: Pick<WorkflowPhase, 'key' | 'nome'>): boolean {
+  return Boolean(
+    phase.key?.toLowerCase().includes('outorga') || phase.nome.toUpperCase().includes('OUTORGA')
+  );
 }
 
 export function buildStatusReportSnapshot(params: BuildStatusReportParams): StatusReportSnapshot {
@@ -157,7 +94,6 @@ export function buildStatusReportSnapshot(params: BuildStatusReportParams): Stat
   const refDateObj = parseIsoLocal(referenceDate) || new Date();
   refDateObj.setHours(0, 0, 0, 0);
 
-  const includeOutorgas = overrideOptions?.includeOutorgas ?? config?.incluir_outorgas ?? true;
   const includeTarefasPendentes = overrideOptions?.includeTarefasPendentes ?? config?.incluir_tarefas_pendentes ?? true;
   const includeNa = overrideOptions?.includeNa ?? config?.incluir_fases_na ?? false;
 
@@ -188,36 +124,25 @@ export function buildStatusReportSnapshot(params: BuildStatusReportParams): Stat
     ? config.pendencias_cliente.filter(p => !p.concluida)
     : [];
 
-  // 1. Outorgas (quando habilitado e Fase 1 contratada)
-  const outorgas: ReportOutorgaSnapshot[] = [];
-  if (includeOutorgas && isPhaseAllowed('fase_1')) {
-    const spedOutorga = buildOutorgaSnapshot('sped', '1', pipeF1, refDateObj);
-    const apuracaoKey = getApuracaoStepKey(client, pipeF1);
-    const apuracaoOutorga = buildOutorgaSnapshot('apuracao_assistida', apuracaoKey, pipeF1, refDateObj);
-    if (includeNa || spedOutorga.situacao !== 'na') outorgas.push(spedOutorga);
-    if (includeNa || apuracaoOutorga.situacao !== 'na') outorgas.push(apuracaoOutorga);
-  }
-
-  // 2. Atividades das Fases Contratadas
+  // 1. Atividades das Fases Contratadas (sem vínculo com Outorgas, igual ao Calendário)
   const atividades: ReportActivitySnapshot[] = [];
 
-  // 2.1 Fase 1 — Diagnóstico
+  // 1.1 Fase 1 — Diagnóstico (exclui etapas de Outorga)
   const f1Contracted = isPhaseAllowed('fase_1');
   if (f1Contracted) {
     const f1Phases = sortPhasesDeterministic(
       phases.filter(p => p.grupo_fase === 'fase_1' && (!p.regime || p.regime === 'geral' || p.regime === clientRegime))
     );
 
+    let f1DisplayIndex = 0;
     f1Phases.forEach((phase, idx) => {
       const stepNum = idx + 1;
-      const isOutorga = Boolean(
-        phase.key?.toLowerCase().includes('outorga') || phase.nome.toUpperCase().includes('OUTORGA')
-      );
-      if (isOutorga && !includeOutorgas) return;
+      if (isOutorgaPhase(phase)) return;
 
       const rawStatus = resolvePhase1StepStatus(pipeF1, stepNum);
       if (rawStatus === 'na' && !includeNa) return;
 
+      f1DisplayIndex++;
       const stepDates = pipeF1?.datas_etapas?.[String(stepNum)];
       let rawStart = stepDates?.data_inicio || null;
       const rawEnd = stepDates?.data_fim || null;
@@ -234,21 +159,7 @@ export function buildStatusReportSnapshot(params: BuildStatusReportParams): Stat
 
       const endObj = parseIsoLocal(endIso);
       const isOverdue = rawStatus !== 'concluido' && rawStatus !== 'na' && endObj !== null && endObj < refDateObj;
-
-      let status: ReportActivityStatus = rawStatus;
-      if (isOutorga && rawStatus !== 'na') {
-        const outMatch = outorgas.find(o =>
-          (phase.key?.includes('sped') && o.tipo === 'sped') ||
-          (!phase.key?.includes('sped') && o.tipo === 'apuracao_assistida')
-        );
-        if (outMatch?.critico) {
-          status = 'critico';
-        } else if (outMatch?.situacao === 'ativa') {
-          status = 'concluido';
-        }
-      } else if (isOverdue) {
-        status = 'atraso';
-      }
+      const status: ReportActivityStatus = isOverdue ? 'atraso' : rawStatus;
 
       const responsibles = getStepResponsibles(pipeF1, stepNum, phase.key, members, assignments);
       const metaKey = `fase_1:${phase.key || stepNum}`;
@@ -258,7 +169,7 @@ export function buildStatusReportSnapshot(params: BuildStatusReportParams): Stat
 
       atividades.push({
         id: `f1-${stepNum}`,
-        codigo: `1.${stepNum}`,
+        codigo: `1.${f1DisplayIndex}`,
         faseGrupo: 'fase_1',
         faseLabel: yamlCfg.phases.fase_1.label,
         frente: yamlStepDefault?.frente || yamlCfg.phases.fase_1.frente_default,
@@ -406,35 +317,24 @@ export function buildStatusReportSnapshot(params: BuildStatusReportParams): Stat
   const pendentes = validActivities.filter(a => a.status === 'pendente').length;
   const progressoGeral = totalEtapas > 0 ? Math.round((concluidas / totalEtapas) * 100) : 0;
 
-  const pontosCriticos =
-    outorgas.filter(o => o.critico).length +
-    pendenciasCliente.filter(p => p.critico).length;
+  const pontosCriticos = pendenciasCliente.filter(p => p.critico).length;
 
-  // Próximo marco (prioriza ponto crítico de outorga ou próxima entrega com data >= referência)
-  const criticalOutorga = outorgas.find(o => o.critico);
+  // Próximo marco (próxima entrega contratada com data >= referência, ou pendente mais próxima)
   let proximoMarco: StatusReportSnapshot['resumo']['proximoMarco'] = null;
-  if (criticalOutorga) {
-    proximoMarco = {
-      titulo: criticalOutorga.label,
-      data: criticalOutorga.dataValidade || referenceDate,
-      critico: true
-    };
-  } else {
-    const upcoming = validActivities
-      .filter(a => a.status !== 'concluido' && (a.dataFim || a.dataInicio))
-      .sort((a, b) => (a.dataFim || a.dataInicio || '').localeCompare(b.dataFim || b.dataInicio || ''));
-    const nextFuture = upcoming.find(a => {
-      const dt = parseIsoLocal(a.dataFim || a.dataInicio);
-      return dt !== null && dt >= refDateObj;
-    }) || upcoming[0];
+  const upcoming = validActivities
+    .filter(a => a.status !== 'concluido' && (a.dataFim || a.dataInicio))
+    .sort((a, b) => (a.dataFim || a.dataInicio || '').localeCompare(b.dataFim || b.dataInicio || ''));
+  const nextFuture = upcoming.find(a => {
+    const dt = parseIsoLocal(a.dataFim || a.dataInicio);
+    return dt !== null && dt >= refDateObj;
+  }) || upcoming[0];
 
-    if (nextFuture) {
-      proximoMarco = {
-        titulo: nextFuture.titulo,
-        data: nextFuture.dataFim || nextFuture.dataInicio || referenceDate,
-        critico: nextFuture.status === 'atraso' || nextFuture.status === 'critico'
-      };
-    }
+  if (nextFuture) {
+    proximoMarco = {
+      titulo: nextFuture.titulo,
+      data: nextFuture.dataFim || nextFuture.dataInicio || referenceDate,
+      critico: nextFuture.status === 'atraso' || nextFuture.status === 'critico'
+    };
   }
 
   // Marco regulatório (configuração do cliente ou default do YAML)
@@ -488,7 +388,7 @@ export function buildStatusReportSnapshot(params: BuildStatusReportParams): Stat
       proximoMarco
     },
     fases: fasesProgress,
-    outorgas,
+    outorgas: [],
     atividades,
     tarefasPendentes,
     pendenciasCliente,

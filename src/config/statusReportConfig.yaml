@@ -37,18 +37,6 @@ default_milestone:
   label: "CBS em vigor"
   date: "2027-01-01"
 
-outorga_rules:
-  expiring_warning_days: 15
-  labels:
-    sped: "Outorga SPED (e-CAC)"
-    apuracao_assistida: "Outorga Apuração Assistida"
-  situations:
-    ativa: "Ativa"
-    vencendo: "Vencendo em breve"
-    expirado: "Expirada"
-    pendente: "Pendente de liberação"
-    na: "Não aplicável"
-
 status_labels:
   concluido:
     label: "Concluído"
@@ -112,14 +100,6 @@ phases:
     entregavel_default: "Relatório mensal de Governança e Compliance"
 
 phase_step_defaults:
-  outorga_sped:
-    frente: "Preparação"
-    entregavel: "Procuração SPED ativa no e-CAC"
-    descricao_cliente: "Acesso às obrigações acessórias (EFD ICMS/IPI, EFD Contribuições, ECD e ECF)."
-  outorga_apuracao_assistida:
-    frente: "Preparação"
-    entregavel: "Acesso concedido à Apuração Assistida"
-    descricao_cliente: "Habilitação para acompanhamento da apuração assistida junto à Receita Federal."
   coleta_documental:
     frente: "Preparação"
     entregavel: "Base documental validada"
@@ -175,6 +155,5 @@ default_rituais:
 excel_sheets:
   resumo: "Resumo Executivo"
   etapas: "Etapas Contratadas"
-  outorgas: "Outorgas"
   pendencias: "Tarefas e Pendências"
   rituais: "Rituais e Governança"

@@ -370,64 +370,7 @@ export async function exportStatusReportExcel(snapshot: StatusReportSnapshot): P
   }
 
   // ─────────────────────────────────────────────
-  // ABA 3: Outorgas (quando presentes)
-  // ─────────────────────────────────────────────
-  if (snapshot.outorgas.length > 0) {
-    const wsOut = wb.addWorksheet(cfg.excel_sheets.outorgas, {
-      views: [{ state: 'frozen', ySplit: 3 }]
-    });
-    wsOut.columns = [
-      { width: 28 },
-      { width: 16 },
-      { width: 16 },
-      { width: 16 },
-      { width: 20 },
-      { width: 52 }
-    ];
-
-    applySheetBrandBanner(
-      wsOut,
-      'F',
-      `CONTROLE DE OUTORGAS — ${snapshot.cliente.razaoSocial}`,
-      standardSubtitle,
-      logoImageId,
-      colors,
-      'A'
-    );
-
-    const oHeader = wsOut.getRow(3);
-    oHeader.values = ['Outorga', 'Liberação', 'Validade', 'Dias Restantes', 'Situação', 'Observação'];
-    styleHeaderRow(oHeader, colors.navy_secondary);
-
-    snapshot.outorgas.forEach((o, idx) => {
-      const r = wsOut.getRow(4 + idx);
-      r.height = 24;
-      r.values = [
-        o.label,
-        formatDateBr(o.dataLiberacao),
-        formatDateBr(o.dataValidade),
-        o.diasVencimento !== null ? o.diasVencimento : '—',
-        cfg.outorga_rules.situations[o.situacao],
-        o.mensagem
-      ];
-      r.getCell(2).alignment = { horizontal: 'center', vertical: 'middle' };
-      r.getCell(3).alignment = { horizontal: 'center', vertical: 'middle' };
-      r.getCell(4).alignment = { horizontal: 'center', vertical: 'middle' };
-      const stMapped: ReportActivityStatus =
-        o.situacao === 'expirado' || o.situacao === 'vencendo'
-          ? 'critico'
-          : o.situacao === 'ativa'
-          ? 'concluido'
-          : o.situacao === 'na'
-          ? 'na'
-          : 'pendente';
-      styleStatusCell(r.getCell(5), stMapped);
-      applyZebraAndBorders(r, idx % 2 === 1);
-    });
-  }
-
-  // ─────────────────────────────────────────────
-  // ABA 4: Tarefas e Pendências
+  // ABA 3: Tarefas e Pendências
   // ─────────────────────────────────────────────
   if (snapshot.tarefasPendentes.length > 0 || snapshot.pendenciasCliente.length > 0) {
     const wsPend = wb.addWorksheet(cfg.excel_sheets.pendencias);

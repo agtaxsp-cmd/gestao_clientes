@@ -81,8 +81,8 @@ modulos:
     descricao: "Módulo de relatórios semanais de status por cliente com exportação PDF, Excel e HTML interativo"
     regras:
       - id: "REP-01"
-        nome: "Somente Etapas Contratadas"
-        descricao: "O relatório respeita 'fases_desabilitadas' do cliente e só apresenta fases contratadas, além do status de outorgas e tarefas pendentes selecionadas."
+        nome: "Somente Etapas Contratadas (sem Outorgas)"
+        descricao: "O relatório respeita 'fases_desabilitadas' do cliente e apresenta apenas as etapas contratadas (excluindo outorgas, seguindo o mesmo padrão do Calendário) e as tarefas pendentes selecionadas."
       - id: "REP-02"
         nome: "Proteção de Dados Internos"
         descricao: "Exportações voltadas ao cliente nunca incluem caminhos de rede, observações técnicas internas nem Score GUT; para tarefas pendentes, apenas título, status, período e responsáveis."

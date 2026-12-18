@@ -2,10 +2,8 @@ import { useMemo, useState } from 'react';
 import {
   AlertTriangle,
   CalendarDays,
-  CheckCircle2,
   Clock,
-  KanbanSquare,
-  ShieldAlert
+  KanbanSquare
 } from 'lucide-react';
 import { ReportSourceTarefa } from '../../lib/statusReportBuilder';
 import { StatusReportSnapshot } from '../../types';
@@ -113,8 +111,6 @@ export default function ReportPreviewPanel({
       todayPct: xPct(refD)
     };
   }, [visibleActivities, snapshot.dataReferencia]);
-
-  const criticalOutorgas = snapshot.outorgas.filter(o => o.critico);
 
   return (
     <div className="bg-slate-100/70 rounded-3xl border border-slate-200/90 p-4 sm:p-5 flex flex-col gap-5 shadow-inner">
@@ -234,24 +230,6 @@ export default function ReportPreviewPanel({
           ))}
         </div>
       </div>
-
-      {/* Alertas críticos de Outorga */}
-      {criticalOutorgas.length > 0 && (
-        <div className="flex flex-col gap-2">
-          {criticalOutorgas.map((o) => (
-            <div
-              key={o.tipo}
-              className="flex items-start gap-3 p-4 rounded-2xl bg-rose-50 border border-rose-200 border-l-4 border-l-rose-600 text-xs text-rose-900"
-            >
-              <ShieldAlert className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
-              <div>
-                <strong className="text-rose-800">Ponto Crítico · {o.label}:</strong>{' '}
-                <span>{o.mensagem}</span>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
 
       {/* Mensagem Executiva */}
       {snapshot.mensagemExecutiva && (
@@ -701,7 +679,7 @@ export default function ReportPreviewPanel({
           )}
         </div>
 
-        {/* Rituais de Acompanhamento + Outorgas */}
+        {/* Rituais de Acompanhamento */}
         <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs flex flex-col gap-4">
           <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
             <Clock className="w-4 h-4 text-emerald-600" />
@@ -723,39 +701,6 @@ export default function ReportPreviewPanel({
                   {r.descricao && (
                     <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">{r.descricao}</p>
                   )}
-                </div>
-              ))}
-            </div>
-          )}
-
-          {snapshot.outorgas.length > 0 && (
-            <div className="pt-3 border-t border-slate-100 space-y-2">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                Status das Outorgas
-              </span>
-              {snapshot.outorgas.map((o) => (
-                <div
-                  key={o.tipo}
-                  className={cn(
-                    'p-2.5 rounded-xl border text-xs flex items-center justify-between gap-2',
-                    o.critico
-                      ? 'bg-rose-50/70 border-rose-200 text-rose-900'
-                      : o.situacao === 'ativa'
-                      ? 'bg-emerald-50/70 border-emerald-200 text-emerald-900'
-                      : 'bg-slate-50 border-slate-200 text-slate-700'
-                  )}
-                >
-                  <div className="flex items-center gap-2 min-w-0">
-                    {o.critico ? (
-                      <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
-                    ) : (
-                      <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                    )}
-                    <span className="font-semibold truncate">{o.label}</span>
-                  </div>
-                  <span className="text-[11px] font-mono shrink-0">
-                    {o.dataValidade ? `Val. ${formatDateBr(o.dataValidade)}` : cfg.outorga_rules.situations[o.situacao]}
-                  </span>
                 </div>
               ))}
             </div>

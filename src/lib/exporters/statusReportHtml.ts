@@ -162,7 +162,6 @@ export function buildPrintableStatusReportHtml(snapshot: StatusReportSnapshot, l
   const c = cfg.brand.colors;
   const logoSrc = logoSrcOverride || cfg.brand.logo_url || '';
   const contractedPhases = snapshot.fases.filter(f => f.contratada);
-  const criticalOutorgas = snapshot.outorgas.filter(o => o.critico);
 
   const ganttHtml = buildStaticGanttHtml(
     snapshot.atividades,
@@ -294,8 +293,6 @@ export function buildPrintableStatusReportHtml(snapshot: StatusReportSnapshot, l
       </div>
     </div>
   </div>
-
-  ${criticalOutorgas.length > 0 ? criticalOutorgas.map(o => `<div class="alertbox"><div><b>Ponto crítico · ${esc(o.label)}:</b> ${esc(o.mensagem)}</div></div>`).join('') : ''}
 
   ${snapshot.mensagemExecutiva ? `<div class="execbox"><b>Resumo executivo da semana:</b> ${esc(snapshot.mensagemExecutiva)}</div>` : ''}
 
@@ -559,8 +556,6 @@ document.getElementById('heroSub').textContent = 'Status em ' + fmtBr(S.dataRefe
 document.getElementById('clientBox').innerHTML = '<b>' + esc(S.cliente.razaoSocial) + '</b>CNPJ ' + esc(S.cliente.cnpj) + (S.cliente.cnaePrincipal ? ' · CNAE ' + esc(S.cliente.cnaePrincipal) : '') + '<div>' + (S.cliente.nomeGrupo ? '<span class="pill">Grupo: ' + esc(S.cliente.nomeGrupo) + '</span>' : '') + '<span class="pill">' + esc(S.cliente.regimeLabel) + '</span>' + (S.cliente.periodoEscopo ? '<span class="pill">' + esc(CFG.brand.labels.periodo_base) + ': ' + esc(S.cliente.periodoEscopo) + '</span>' : '') + '</div>';
 document.getElementById('foot').textContent = CFG.brand.name + ' · ' + CFG.brand.footer_prefix + ' · ' + S.cliente.razaoSocial + ' · Status em ' + fmtBr(S.dataReferencia);
 
-const critOut = S.outorgas.filter(o => o.critico);
-document.getElementById('alerts').innerHTML = critOut.map(o => '<div class="alertbox"><div class="ic">!</div><div><b>Ponto crítico · ' + esc(o.label) + ':</b> ' + esc(o.mensagem) + '</div></div>').join('');
 if (S.mensagemExecutiva) {
   document.getElementById('execBox').innerHTML = '<div class="execbox"><b>Resumo executivo da semana:</b> ' + esc(S.mensagemExecutiva) + '</div>';
 }

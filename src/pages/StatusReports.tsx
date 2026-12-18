@@ -304,7 +304,7 @@ export default function StatusReports() {
         marco_regulatorio_label: configForm.marco_regulatorio_label.trim() || null,
         marco_regulatorio_data: configForm.marco_regulatorio_data || null,
         mensagem_executiva: configForm.mensagem_executiva.trim() || null,
-        incluir_outorgas: configForm.incluir_outorgas,
+        incluir_outorgas: false,
         incluir_tarefas_pendentes: configForm.incluir_tarefas_pendentes,
         incluir_fases_na: configForm.incluir_fases_na,
         updated_at: new Date().toISOString()

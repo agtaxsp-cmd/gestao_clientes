@@ -64,14 +64,6 @@ export interface StatusReportYamlConfig {
     label: string;
     date: string;
   };
-  outorga_rules: {
-    expiring_warning_days: number;
-    labels: {
-      sped: string;
-      apuracao_assistida: string;
-    };
-    situations: Record<'ativa' | 'vencendo' | 'expirado' | 'pendente' | 'na', string>;
-  };
   status_labels: Record<ReportActivityStatus, StatusLabelStyle>;
   task_status_labels: Record<CentralTarefaStatus, string>;
   phases: Record<'fase_1' | 'fase_2' | 'fase_3', PhaseYamlMeta>;
@@ -81,7 +73,6 @@ export interface StatusReportYamlConfig {
   excel_sheets: {
     resumo: string;
     etapas: string;
-    outorgas: string;
     pendencias: string;
     rituais: string;
   };
