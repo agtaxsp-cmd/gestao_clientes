@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { CentralTarefa, CentralTarefaStatus, Client, TeamMember, isClientArchived } from '../../types';
 import { calculateGutScore, getGutCriticity, GUT_DESCRIPTIONS } from '../../lib/gut';
 import {
@@ -11,7 +11,9 @@ import {
   Flame,
   FileText,
   MessageSquare,
-  History
+  History,
+  Maximize2,
+  Minimize2
 } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import TarefaComentariosTab from './TarefaComentariosTab';
@@ -73,6 +75,8 @@ export default function NovaTarefaModal({
   const [dataVencimento, setDataVencimento] = useState('');
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [isDescExpanded, setIsDescExpanded] = useState(false);
+  const descTextareaRef = useRef<HTMLTextAreaElement | null>(null);
 
   useEffect(() => {
     if (tarefaToEdit) {
@@ -106,7 +110,24 @@ export default function NovaTarefaModal({
     }
     setAuditCount(null);
     setErrorMsg(null);
+    setIsDescExpanded(false);
+    if (descTextareaRef.current) {
+      descTextareaRef.current.style.height = '';
+    }
   }, [tarefaToEdit, initialStatus, initialTab, isOpen]);
+
+  // Ajusta a altura automaticamente ao alternar o modo expandido da Descrição
+  useEffect(() => {
+    const el = descTextareaRef.current;
+    if (!el) return;
+    if (isDescExpanded) {
+      el.style.height = 'auto';
+      const targetHeight = Math.min(Math.max(el.scrollHeight + 8, 240), 460);
+      el.style.height = `${targetHeight}px`;
+    } else {
+      el.style.height = '';
+    }
+  }, [isDescExpanded, descricao, activeTab]);
 
   // Fechar com ESC
   useEffect(() => {
@@ -334,27 +355,51 @@ export default function NovaTarefaModal({
 
             {/* Descrição da Demanda */}
             <div>
-              <div className="flex items-center justify-between gap-2 mb-1">
+              <div className="flex items-center justify-between gap-2 mb-1 flex-wrap">
                 <label className="text-xs font-bold text-slate-700">
                   Descrição da Demanda
                 </label>
-                {tarefaToEdit && (
+                <div className="flex items-center gap-2.5">
                   <button
                     type="button"
-                    onClick={() => setActiveTab('comentarios')}
-                    className="text-[11px] font-semibold text-indigo-600 hover:text-indigo-800 hover:underline flex items-center gap-1 cursor-pointer"
+                    onClick={() => setIsDescExpanded(prev => !prev)}
+                    className="text-[11px] font-semibold text-slate-500 hover:text-indigo-700 flex items-center gap-1 px-2 py-0.5 rounded-lg hover:bg-indigo-50 transition-colors cursor-pointer"
+                    title={isDescExpanded ? 'Recolher campo de descrição' : 'Expandir campo de descrição'}
                   >
-                    <MessageSquare className="w-3 h-3" />
-                    <span>Acompanhamento em Comentários ({comentariosCount})</span>
+                    {isDescExpanded ? (
+                      <>
+                        <Minimize2 className="w-3 h-3" />
+                        <span>Recolher</span>
+                      </>
+                    ) : (
+                      <>
+                        <Maximize2 className="w-3 h-3" />
+                        <span>Expandir</span>
+                      </>
+                    )}
                   </button>
-                )}
+                  {tarefaToEdit && (
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('comentarios')}
+                      className="text-[11px] font-semibold text-indigo-600 hover:text-indigo-800 hover:underline flex items-center gap-1 cursor-pointer"
+                    >
+                      <MessageSquare className="w-3 h-3" />
+                      <span>Comentários ({comentariosCount})</span>
+                    </button>
+                  )}
+                </div>
               </div>
               <textarea
+                ref={descTextareaRef}
                 value={descricao}
                 onChange={(e) => setDescricao(e.target.value)}
                 placeholder="Escopo original, contexto ou instruções iniciais da atividade..."
-                rows={3}
-                className="w-full p-3 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-100 focus:border-indigo-500 font-medium text-slate-900 resize-none"
+                rows={isDescExpanded ? 10 : 4}
+                className={cn(
+                  "w-full p-3 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-100 focus:border-indigo-500 font-medium text-slate-900 leading-relaxed resize-y scrollbar-thin transition-[min-height]",
+                  isDescExpanded ? "min-h-[240px]" : "min-h-[96px]"
+                )}
               />
             </div>
 

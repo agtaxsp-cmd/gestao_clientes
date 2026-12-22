@@ -336,7 +336,7 @@ export default function TarefaComentariosTab({
           placeholder="Escreva uma atualização, impedimento, resultado da execução ou parecer da revisão..."
           rows={3}
           disabled={submitting}
-          className="w-full p-3 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-100 focus:border-indigo-500 font-medium text-slate-900 resize-none disabled:opacity-60"
+          className="w-full p-3 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-100 focus:border-indigo-500 font-medium text-slate-900 leading-relaxed resize-y min-h-[80px] scrollbar-thin disabled:opacity-60"
         />
         <div className="flex items-center justify-between gap-2">
           <span className="text-[11px] text-slate-500">
