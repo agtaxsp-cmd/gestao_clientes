@@ -350,7 +350,7 @@ export default function GanttTimeline({
                             key={item.id}
                             onClick={() => onSelectItem(item)}
                             className="flex items-stretch border-t border-slate-100 hover:bg-indigo-50/30 transition-colors cursor-pointer group/row"
-                            title={`${item.title} (${dateLabel}) — Clique para abrir detalhes`}
+                            title={`${item.title} (${dateLabel}) - Clique para abrir detalhes`}
                           >
                             {/* Coluna Esquerda: Bolinha + Nome da Etapa */}
                             <div className="w-[340px] shrink-0 sticky left-0 z-10 bg-white group-hover/row:bg-indigo-50/30 border-r border-slate-200 pl-7 pr-4 py-2.5 flex items-center justify-between gap-2">

@@ -55,7 +55,7 @@ function getTodayIso(): string {
 }
 
 function formatDateBr(iso?: string | null): string {
-  if (!iso) return '—';
+  if (!iso) return '-';
   const parts = iso.split('-');
   if (parts.length !== 3) return iso;
   return `${parts[2]}/${parts[1]}/${parts[0]}`;
@@ -343,7 +343,7 @@ export default function StatusReports() {
     if (!selectedClient || !liveSnapshot) return;
     try {
       setSavingSnapshot(true);
-      const titulo = `Status Report — ${formatDateBr(referenceDate)}`;
+      const titulo = `Status Report - ${formatDateBr(referenceDate)}`;
       const { data, error } = await supabase
         .from('client_status_reports')
         .insert({
@@ -773,7 +773,7 @@ export default function StatusReports() {
                         {formatDateBr(h.data_referencia)}
                       </td>
                       <td className="py-3 px-4 font-semibold text-slate-900">
-                        {h.client?.razao_social || h.snapshot_json?.cliente?.razaoSocial || '—'}
+                        {h.client?.razao_social || h.snapshot_json?.cliente?.razaoSocial || '-'}
                       </td>
                       <td className="py-3 px-4">
                         <div className="font-semibold text-slate-800">{h.titulo}</div>
@@ -794,7 +794,7 @@ export default function StatusReports() {
                         </span>
                       </td>
                       <td className="py-3 px-4 text-slate-500 whitespace-nowrap">
-                        {h.gerado_por || '—'}
+                        {h.gerado_por || '-'}
                       </td>
                       <td className="py-3 px-4 text-right whitespace-nowrap">
                         <div className="inline-flex items-center gap-1.5">

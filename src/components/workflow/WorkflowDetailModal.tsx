@@ -214,9 +214,9 @@ export default function WorkflowDetailModal({
               grupo === 'fase_1' ? "bg-indigo-100 text-indigo-700 border-indigo-200" :
               grupo === 'fase_2' ? "bg-blue-100 text-blue-700 border-blue-200" : "bg-emerald-100 text-emerald-700 border-emerald-200"
             )}>
-              {grupo === 'fase_1' ? 'Fase 1 — Diagnóstico' :
-               grupo === 'fase_2' ? `Fase 2 — Plano de Ação (${monthObj?.nome || ''})` :
-               `Fase 3 — Governança (${monthObj?.nome || ''})`}
+              {grupo === 'fase_1' ? 'Fase 1 - Diagnóstico' :
+               grupo === 'fase_2' ? `Fase 2 - Plano de Ação (${monthObj?.nome || ''})` :
+               `Fase 3 - Governança (${monthObj?.nome || ''})`}
             </span>
             {grupo === 'fase_1' && currentPhase ? (
               <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase bg-slate-900 text-white shadow-2xs">
@@ -253,7 +253,7 @@ export default function WorkflowDetailModal({
           </p>
         </div>
 
-        {/* Seletor de Etapas da Fase (apenas Fase 1 — Diagnóstico) */}
+        {/* Seletor de Etapas da Fase (apenas Fase 1 - Diagnóstico) */}
         {grupo === 'fase_1' && (
           <div className="flex gap-1.5 overflow-x-auto pb-1 border-b border-slate-200 scrollbar-thin">
             {fasesDiagnostico.map((p, idx) => {

@@ -299,6 +299,7 @@ export type LogTypeEnum = 'success' | 'error' | 'info' | 'sync';
 export interface ActivityLog {
   id: string;
   client_id?: string | null;
+  tarefa_id?: string | null;
   user_id?: string | null;
   usuario_nome?: string | null;
   lido?: boolean;
@@ -316,6 +317,15 @@ export type CentralTarefaStatus = 'backlog' | 'todo' | 'in_progress' | 'in_revie
 
 export type GutCriticityLevel = 'baixa' | 'media' | 'alta' | 'critica';
 
+export interface CentralTarefaComentario {
+  id: string;
+  tarefa_id: string;
+  user_id?: string | null;
+  usuario_nome: string;
+  conteudo: string;
+  created_at: string;
+}
+
 export interface CentralTarefa {
   id: string;
   titulo: string;
@@ -332,6 +342,7 @@ export interface CentralTarefa {
   data_vencimento?: string | null;
   created_at?: string;
   updated_at?: string;
+  comentarios_count?: number;
   
   // Relações opcionais (JOIN)
   client?: Client;

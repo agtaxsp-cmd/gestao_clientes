@@ -1,8 +1,23 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { CentralTarefa, CentralTarefaStatus, Client, TeamMember, isClientArchived } from '../../types';
 import { calculateGutScore, getGutCriticity, GUT_DESCRIPTIONS } from '../../lib/gut';
-import { X, Save, AlertTriangle, Calendar, Building2, User, Check, Flame } from 'lucide-react';
+import {
+  X,
+  Save,
+  AlertTriangle,
+  Calendar,
+  Building2,
+  User,
+  Flame,
+  FileText,
+  MessageSquare,
+  History
+} from 'lucide-react';
 import { cn } from '../../lib/utils';
+import TarefaComentariosTab from './TarefaComentariosTab';
+import TarefaAuditoriaTab from './TarefaAuditoriaTab';
+
+export type TarefaModalTab = 'detalhes' | 'comentarios' | 'auditoria';
 
 interface NovaTarefaModalProps {
   isOpen: boolean;
@@ -23,6 +38,8 @@ interface NovaTarefaModalProps {
   }) => Promise<void>;
   tarefaToEdit?: CentralTarefa | null;
   initialStatus?: CentralTarefaStatus;
+  initialTab?: TarefaModalTab;
+  onComentariosCountChange?: (tarefaId: string, count: number) => void;
   clients: Client[];
   members: TeamMember[];
 }
@@ -33,9 +50,16 @@ export default function NovaTarefaModal({
   onSave,
   tarefaToEdit,
   initialStatus = 'todo',
+  initialTab = 'detalhes',
+  onComentariosCountChange,
   clients,
   members
 }: NovaTarefaModalProps) {
+  const [activeTab, setActiveTab] = useState<TarefaModalTab>('detalhes');
+  const [comentariosCount, setComentariosCount] = useState(0);
+  const [auditCount, setAuditCount] = useState<number | null>(null);
+  const [auditRefreshKey, setAuditRefreshKey] = useState(0);
+
   const [titulo, setTitulo] = useState('');
   const [descricao, setDescricao] = useState('');
   const [clientId, setClientId] = useState('');
@@ -63,6 +87,8 @@ export default function NovaTarefaModal({
       setTendencia(tarefaToEdit.tendencia || 3);
       setDataInicio(tarefaToEdit.data_inicio || '');
       setDataVencimento(tarefaToEdit.data_vencimento || '');
+      setComentariosCount(tarefaToEdit.comentarios_count ?? 0);
+      setActiveTab(initialTab);
     } else {
       setTitulo('');
       setDescricao('');
@@ -75,9 +101,36 @@ export default function NovaTarefaModal({
       setTendencia(3);
       setDataInicio('');
       setDataVencimento('');
+      setComentariosCount(0);
+      setActiveTab('detalhes');
     }
+    setAuditCount(null);
     setErrorMsg(null);
-  }, [tarefaToEdit, initialStatus, isOpen]);
+  }, [tarefaToEdit, initialStatus, initialTab, isOpen]);
+
+  // Fechar com ESC
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
+
+  const handleComentariosCountChange = useCallback(
+    (count: number) => {
+      setComentariosCount(count);
+      if (tarefaToEdit?.id) {
+        onComentariosCountChange?.(tarefaToEdit.id, count);
+      }
+    },
+    [tarefaToEdit?.id, onComentariosCountChange]
+  );
+
+  const handleAuditUpdated = useCallback(() => {
+    setAuditRefreshKey(prev => prev + 1);
+  }, []);
 
   if (!isOpen) return null;
 
@@ -161,299 +214,420 @@ export default function NovaTarefaModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs overflow-y-auto">
-      <div className="bg-white rounded-3xl shadow-2xl border border-slate-200 w-full max-w-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150 my-8">
+    <div
+      onClick={onClose}
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs overflow-y-auto"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="bg-white rounded-3xl shadow-2xl border border-slate-200 w-full max-w-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150 my-8"
+      >
         {/* Header */}
-        <div className="px-6 py-4 bg-slate-50/80 border-b border-slate-200 flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-indigo-100 text-indigo-700 flex items-center justify-center font-bold">
+        <div className="px-6 py-4 bg-slate-50/80 border-b border-slate-200 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-9 h-9 rounded-xl bg-indigo-100 text-indigo-700 flex items-center justify-center font-bold shrink-0">
               <Flame className="w-5 h-5" />
             </div>
-            <div>
-              <h3 className="text-sm font-bold text-slate-900">
-                {tarefaToEdit ? 'Editar Tarefa' : 'Nova Tarefa — Central de Tarefas'}
+            <div className="min-w-0">
+              <h3 className="text-sm font-bold text-slate-900 truncate">
+                {tarefaToEdit ? tarefaToEdit.titulo : 'Nova Tarefa - Central de Tarefas'}
               </h3>
-              <p className="text-[11px] text-slate-500">
-                Priorização inteligente baseada na Matriz GUT (Gravidade, Urgência e Tendência)
+              <p className="text-[11px] text-slate-500 truncate">
+                {tarefaToEdit
+                  ? 'Edite detalhes, registre comentários de acompanhamento ou consulte a auditoria'
+                  : 'Priorização inteligente baseada na Matriz GUT (Gravidade, Urgência e Tendência)'}
               </p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 transition-colors cursor-pointer"
+            className="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 transition-colors cursor-pointer shrink-0"
+            title="Fechar (Esc)"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        {/* Form Body */}
-        <form onSubmit={handleSubmit} className="p-6 flex flex-col gap-5 max-h-[75vh] overflow-y-auto">
-          {errorMsg && (
-            <div className="p-3 bg-rose-50 border border-rose-200 text-rose-700 rounded-xl text-xs flex items-center gap-2">
-              <AlertTriangle className="w-4 h-4 shrink-0" />
-              <span>{errorMsg}</span>
-            </div>
-          )}
-
-          {/* Título */}
-          <div>
-            <label className="text-xs font-bold text-slate-700 block mb-1">
-              Título da Tarefa <span className="text-rose-500">*</span>
-            </label>
-            <input
-              type="text"
-              value={titulo}
-              onChange={(e) => setTitulo(e.target.value)}
-              placeholder="Ex: Auditoria fiscal de notas fiscais de entrada"
-              className="w-full h-10 px-3 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-100 focus:border-indigo-500 font-medium text-slate-900"
-              required
-            />
-          </div>
-
-          {/* Descrição */}
-          <div>
-            <label className="text-xs font-bold text-slate-700 block mb-1">
-              Descrição / Observações
-            </label>
-            <textarea
-              value={descricao}
-              onChange={(e) => setDescricao(e.target.value)}
-              placeholder="Detalhes sobre o problema, contexto ou ações necessárias..."
-              rows={3}
-              className="w-full p-3 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-100 focus:border-indigo-500 font-medium text-slate-900 resize-none"
-            />
-          </div>
-
-          {/* Relacionamento Empresa Cliente */}
-          <div>
-            <label className="text-xs font-bold text-slate-700 flex items-center gap-1 mb-1">
-              <Building2 className="w-3.5 h-3.5 text-slate-400" />
-              Empresa Cliente
-            </label>
-            <select
-              value={clientId}
-              onChange={(e) => setClientId(e.target.value)}
-              className="w-full h-10 px-3 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-100 cursor-pointer text-slate-800"
+        {/* Abas Internas (apenas ao visualizar/editar tarefa existente) */}
+        {tarefaToEdit && (
+          <div className="px-6 pt-3 bg-white border-b border-slate-200 flex items-center gap-1.5 overflow-x-auto scrollbar-none">
+            <button
+              type="button"
+              onClick={() => setActiveTab('detalhes')}
+              className={cn(
+                "px-3.5 py-2 text-xs font-bold border-b-2 flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap",
+                activeTab === 'detalhes'
+                  ? "border-indigo-600 text-indigo-700 bg-indigo-50/50 rounded-t-lg"
+                  : "border-transparent text-slate-500 hover:text-slate-700"
+              )}
             >
-              <option value="">Nenhum (Demanda interna / Geral)</option>
-              {clients
-                .filter(c => !isClientArchived(c) || c.id === clientId)
-                .map(c => (
-                  <option key={c.id} value={c.id}>
-                    {c.razao_social}{isClientArchived(c) ? ' (Arquivado)' : ''}
-                  </option>
-                ))}
-            </select>
+              <FileText className="w-3.5 h-3.5" />
+              <span>Detalhes da Tarefa</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab('comentarios')}
+              className={cn(
+                "px-3.5 py-2 text-xs font-bold border-b-2 flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap",
+                activeTab === 'comentarios'
+                  ? "border-indigo-600 text-indigo-700 bg-indigo-50/50 rounded-t-lg"
+                  : "border-transparent text-slate-500 hover:text-slate-700"
+              )}
+            >
+              <MessageSquare className="w-3.5 h-3.5" />
+              <span>Comentários</span>
+              <span className={cn(
+                "ml-0.5 px-1.5 py-0.2 rounded-full text-[10px] font-extrabold",
+                comentariosCount > 0 ? "bg-indigo-100 text-indigo-700" : "bg-slate-100 text-slate-500"
+              )}>
+                {comentariosCount}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab('auditoria')}
+              className={cn(
+                "px-3.5 py-2 text-xs font-bold border-b-2 flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap",
+                activeTab === 'auditoria'
+                  ? "border-indigo-600 text-indigo-700 bg-indigo-50/50 rounded-t-lg"
+                  : "border-transparent text-slate-500 hover:text-slate-700"
+              )}
+            >
+              <History className="w-3.5 h-3.5" />
+              <span>Histórico & Auditoria</span>
+              {auditCount !== null && (
+                <span className="ml-0.5 px-1.5 py-0.2 rounded-full text-[10px] font-extrabold bg-indigo-100 text-indigo-700">
+                  {auditCount}
+                </span>
+              )}
+            </button>
           </div>
+        )}
 
-          {/* Atribuição de Responsáveis (Execução e Revisão) */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            {/* Responsável Execução */}
-            <div>
-              <label className="text-xs font-bold text-slate-700 flex items-center gap-1 mb-1">
-                <User className="w-3.5 h-3.5 text-indigo-500" />
-                Responsável Execução
-              </label>
-              <select
-                value={responsavelId}
-                onChange={(e) => setResponsavelId(e.target.value)}
-                className="w-full h-10 px-3 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-100 cursor-pointer text-slate-800 font-medium"
-              >
-                <option value="">Não atribuído</option>
-                {members.map(m => (
-                  <option key={m.id} value={m.id}>
-                    {m.nome} ({m.cargo})
-                  </option>
-                ))}
-              </select>
-            </div>
+        {/* CONTEÚDO 1: DETALHES DA TAREFA (criação ou edição) */}
+        {(!tarefaToEdit || activeTab === 'detalhes') && (
+          <form onSubmit={handleSubmit} className="p-6 flex flex-col gap-5 max-h-[75vh] overflow-y-auto scrollbar-thin">
+            {errorMsg && (
+              <div className="p-3 bg-rose-50 border border-rose-200 text-rose-700 rounded-xl text-xs flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 shrink-0" />
+                <span>{errorMsg}</span>
+              </div>
+            )}
 
-            {/* Responsável Revisão */}
-            <div>
-              <label className="text-xs font-bold text-slate-700 flex items-center gap-1 mb-1">
-                <User className="w-3.5 h-3.5 text-purple-500" />
-                Responsável Revisão
-              </label>
-              <select
-                value={responsavelRevisaoId}
-                onChange={(e) => setResponsavelRevisaoId(e.target.value)}
-                className="w-full h-10 px-3 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-100 cursor-pointer text-slate-800 font-medium"
-              >
-                <option value="">Não atribuído</option>
-                {members.map(m => (
-                  <option key={m.id} value={m.id}>
-                    {m.nome} ({m.cargo})
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          {/* Status e Datas (Início e Vencimento) */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            {/* Título */}
             <div>
               <label className="text-xs font-bold text-slate-700 block mb-1">
-                Status no Kanban
+                Título da Tarefa <span className="text-rose-500">*</span>
+              </label>
+              <input
+                type="text"
+                value={titulo}
+                onChange={(e) => setTitulo(e.target.value)}
+                placeholder="Ex: Auditoria fiscal de notas fiscais de entrada"
+                className="w-full h-10 px-3 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-100 focus:border-indigo-500 font-medium text-slate-900"
+                required
+              />
+            </div>
+
+            {/* Descrição da Demanda */}
+            <div>
+              <div className="flex items-center justify-between gap-2 mb-1">
+                <label className="text-xs font-bold text-slate-700">
+                  Descrição da Demanda
+                </label>
+                {tarefaToEdit && (
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('comentarios')}
+                    className="text-[11px] font-semibold text-indigo-600 hover:text-indigo-800 hover:underline flex items-center gap-1 cursor-pointer"
+                  >
+                    <MessageSquare className="w-3 h-3" />
+                    <span>Acompanhamento em Comentários ({comentariosCount})</span>
+                  </button>
+                )}
+              </div>
+              <textarea
+                value={descricao}
+                onChange={(e) => setDescricao(e.target.value)}
+                placeholder="Escopo original, contexto ou instruções iniciais da atividade..."
+                rows={3}
+                className="w-full p-3 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-100 focus:border-indigo-500 font-medium text-slate-900 resize-none"
+              />
+            </div>
+
+            {/* Relacionamento Empresa Cliente */}
+            <div>
+              <label className="text-xs font-bold text-slate-700 flex items-center gap-1 mb-1">
+                <Building2 className="w-3.5 h-3.5 text-slate-400" />
+                Empresa Cliente
               </label>
               <select
-                value={status}
-                onChange={(e) => setStatus(e.target.value as CentralTarefaStatus)}
-                className="w-full h-10 px-3 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-100 cursor-pointer font-semibold text-slate-800"
+                value={clientId}
+                onChange={(e) => setClientId(e.target.value)}
+                className="w-full h-10 px-3 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-100 cursor-pointer text-slate-800"
               >
-                <option value="backlog">Backlog</option>
-                <option value="todo">A Fazer</option>
-                <option value="in_progress">Em Andamento</option>
-                <option value="in_review">Revisão</option>
-                <option value="done">Concluído</option>
+                <option value="">Nenhum (Demanda interna / Geral)</option>
+                {clients
+                  .filter(c => !isClientArchived(c) || c.id === clientId)
+                  .map(c => (
+                    <option key={c.id} value={c.id}>
+                      {c.razao_social}{isClientArchived(c) ? ' (Arquivado)' : ''}
+                    </option>
+                  ))}
               </select>
             </div>
 
-            <div>
-              <label className="text-xs font-bold text-slate-700 flex items-center gap-1 mb-1">
-                <Calendar className="w-3.5 h-3.5 text-slate-400" />
-                Data de Início
-              </label>
-              <input
-                type="date"
-                value={dataInicio}
-                onChange={(e) => setDataInicio(e.target.value)}
-                className="w-full h-10 px-3 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-100 cursor-pointer text-slate-800 font-mono"
-              />
-            </div>
-
-            <div>
-              <label className="text-xs font-bold text-slate-700 flex items-center gap-1 mb-1">
-                <Calendar className="w-3.5 h-3.5 text-slate-400" />
-                Vencimento (Prazo)
-              </label>
-              <input
-                type="date"
-                value={dataVencimento}
-                onChange={(e) => setDataVencimento(e.target.value)}
-                min={dataInicio || undefined}
-                className="w-full h-10 px-3 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-100 cursor-pointer text-slate-800 font-mono"
-              />
-            </div>
-          </div>
-
-          {/* Seção da Matriz GUT */}
-          <div className="bg-slate-50 p-4 rounded-2xl border border-slate-200 flex flex-col gap-4">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-black text-slate-900 uppercase tracking-wider flex items-center gap-1.5">
-                <Flame className="w-4 h-4 text-amber-500" />
-                Matriz GUT — Avaliação de Prioridade
-              </span>
-              <span className="text-[11px] text-slate-500">
-                Selecione notas de 1 a 5 para cada fator
-              </span>
-            </div>
-
-            {/* Gravidade */}
-            <div>
-              <div className="flex items-center justify-between mb-1">
-                <label className="text-xs font-bold text-slate-700">
-                  1. Gravidade (G) — <span className="font-normal text-slate-500">Qual é o impacto?</span>
-                </label>
-                <span className="text-xs font-black text-slate-900 bg-white px-2 py-0.5 rounded-lg border border-slate-200">
-                  Nota {gravidade}
-                </span>
-              </div>
-              {renderNumberSelector(gravidade, setGravidade, 'gravidade', 'bg-rose-600')}
-            </div>
-
-            {/* Urgência */}
-            <div>
-              <div className="flex items-center justify-between mb-1">
-                <label className="text-xs font-bold text-slate-700">
-                  2. Urgência (U) — <span className="font-normal text-slate-500">O prazo pode esperar?</span>
-                </label>
-                <span className="text-xs font-black text-slate-900 bg-white px-2 py-0.5 rounded-lg border border-slate-200">
-                  Nota {urgencia}
-                </span>
-              </div>
-              {renderNumberSelector(urgencia, setUrgencia, 'urgencia', 'bg-amber-500')}
-            </div>
-
-            {/* Tendência */}
-            <div>
-              <div className="flex items-center justify-between mb-1">
-                <label className="text-xs font-bold text-slate-700">
-                  3. Tendência (T) — <span className="font-normal text-slate-500">Se nada for feito, vai piorar?</span>
-                </label>
-                <span className="text-xs font-black text-slate-900 bg-white px-2 py-0.5 rounded-lg border border-slate-200">
-                  Nota {tendencia}
-                </span>
-              </div>
-              {renderNumberSelector(tendencia, setTendencia, 'tendencia', 'bg-indigo-600')}
-            </div>
-          </div>
-
-          {/* Rodapé com Calculadora GUT em Tempo Real */}
-          <div className={cn(
-            "p-4 rounded-2xl border transition-all flex flex-col sm:flex-row items-center justify-between gap-3",
-            isHighCritical
-              ? "bg-rose-50/90 border-rose-300 ring-2 ring-rose-400/20"
-              : "bg-slate-50 border-slate-200"
-          )}>
-            <div className="flex items-center gap-3">
-              <div className={cn(
-                "w-12 h-12 rounded-xl flex items-center justify-center font-black text-lg shrink-0",
-                isHighCritical ? "bg-rose-600 text-white shadow-sm animate-pulse" : "bg-indigo-600 text-white"
-              )}>
-                {currentGutScore}
-              </div>
+            {/* Atribuição de Responsáveis (Execução e Revisão) */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              {/* Responsável Execução */}
               <div>
-                <div className="flex items-center gap-2">
-                  <span className="text-xs font-bold text-slate-900">
-                    Score GUT: <strong className={isHighCritical ? "text-rose-700 text-sm font-black" : "text-indigo-700 text-sm font-black"}>{currentGutScore}</strong> (escala 1 a 125)
-                  </span>
-                  <span className={cn(
-                    "px-2 py-0.5 rounded-full text-[10px] font-black border uppercase",
-                    gutMeta.badgeBg,
-                    gutMeta.badgeText,
-                    gutMeta.badgeBorder
-                  )}>
-                    {gutMeta.label}
+                <label className="text-xs font-bold text-slate-700 flex items-center gap-1 mb-1">
+                  <User className="w-3.5 h-3.5 text-indigo-500" />
+                  Responsável Execução
+                </label>
+                <select
+                  value={responsavelId}
+                  onChange={(e) => setResponsavelId(e.target.value)}
+                  className="w-full h-10 px-3 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-100 cursor-pointer text-slate-800 font-medium"
+                >
+                  <option value="">Não atribuído</option>
+                  {members.map(m => (
+                    <option key={m.id} value={m.id}>
+                      {m.nome} ({m.cargo})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Responsável Revisão */}
+              <div>
+                <label className="text-xs font-bold text-slate-700 flex items-center gap-1 mb-1">
+                  <User className="w-3.5 h-3.5 text-purple-500" />
+                  Responsável Revisão
+                </label>
+                <select
+                  value={responsavelRevisaoId}
+                  onChange={(e) => setResponsavelRevisaoId(e.target.value)}
+                  className="w-full h-10 px-3 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-100 cursor-pointer text-slate-800 font-medium"
+                >
+                  <option value="">Não atribuído</option>
+                  {members.map(m => (
+                    <option key={m.id} value={m.id}>
+                      {m.nome} ({m.cargo})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            {/* Status e Datas (Início e Vencimento) */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div>
+                <label className="text-xs font-bold text-slate-700 block mb-1">
+                  Status no Kanban
+                </label>
+                <select
+                  value={status}
+                  onChange={(e) => setStatus(e.target.value as CentralTarefaStatus)}
+                  className="w-full h-10 px-3 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-100 cursor-pointer font-semibold text-slate-800"
+                >
+                  <option value="backlog">Backlog</option>
+                  <option value="todo">A Fazer</option>
+                  <option value="in_progress">Em Andamento</option>
+                  <option value="in_review">Revisão</option>
+                  <option value="done">Concluído</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="text-xs font-bold text-slate-700 flex items-center gap-1 mb-1">
+                  <Calendar className="w-3.5 h-3.5 text-slate-400" />
+                  Data de Início
+                </label>
+                <input
+                  type="date"
+                  value={dataInicio}
+                  onChange={(e) => setDataInicio(e.target.value)}
+                  className="w-full h-10 px-3 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-100 cursor-pointer text-slate-800 font-mono"
+                />
+              </div>
+
+              <div>
+                <label className="text-xs font-bold text-slate-700 flex items-center gap-1 mb-1">
+                  <Calendar className="w-3.5 h-3.5 text-slate-400" />
+                  Vencimento (Prazo)
+                </label>
+                <input
+                  type="date"
+                  value={dataVencimento}
+                  onChange={(e) => setDataVencimento(e.target.value)}
+                  min={dataInicio || undefined}
+                  className="w-full h-10 px-3 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-100 cursor-pointer text-slate-800 font-mono"
+                />
+              </div>
+            </div>
+
+            {/* Seção da Matriz GUT */}
+            <div className="bg-slate-50 p-4 rounded-2xl border border-slate-200 flex flex-col gap-4">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-black text-slate-900 uppercase tracking-wider flex items-center gap-1.5">
+                  <Flame className="w-4 h-4 text-amber-500" />
+                  Matriz GUT - Avaliação de Prioridade
+                </span>
+                <span className="text-[11px] text-slate-500">
+                  Selecione notas de 1 a 5 para cada fator
+                </span>
+              </div>
+
+              {/* Gravidade */}
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="text-xs font-bold text-slate-700">
+                    1. Gravidade (G) - <span className="font-normal text-slate-500">Qual é o impacto?</span>
+                  </label>
+                  <span className="text-xs font-black text-slate-900 bg-white px-2 py-0.5 rounded-lg border border-slate-200">
+                    Nota {gravidade}
                   </span>
                 </div>
-                <p className={cn("text-[11px] font-medium mt-0.5", isHighCritical ? "text-rose-700 font-bold" : "text-slate-500")}>
-                  {isHighCritical
-                    ? '⚠️ Atenção: Score superior a 80! Demanda de criticidade elevada com ação imediata requerida.'
-                    : `Cálculo: ${gravidade} (G) × ${urgencia} (U) × ${tendencia} (T) = ${currentGutScore}`}
-                </p>
+                {renderNumberSelector(gravidade, setGravidade, 'gravidade', 'bg-rose-600')}
+              </div>
+
+              {/* Urgência */}
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="text-xs font-bold text-slate-700">
+                    2. Urgência (U) - <span className="font-normal text-slate-500">O prazo pode esperar?</span>
+                  </label>
+                  <span className="text-xs font-black text-slate-900 bg-white px-2 py-0.5 rounded-lg border border-slate-200">
+                    Nota {urgencia}
+                  </span>
+                </div>
+                {renderNumberSelector(urgencia, setUrgencia, 'urgencia', 'bg-amber-500')}
+              </div>
+
+              {/* Tendência */}
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="text-xs font-bold text-slate-700">
+                    3. Tendência (T) - <span className="font-normal text-slate-500">Se nada for feito, vai piorar?</span>
+                  </label>
+                  <span className="text-xs font-black text-slate-900 bg-white px-2 py-0.5 rounded-lg border border-slate-200">
+                    Nota {tendencia}
+                  </span>
+                </div>
+                {renderNumberSelector(tendencia, setTendencia, 'tendencia', 'bg-indigo-600')}
               </div>
             </div>
 
-            <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
+            {/* Rodapé com Calculadora GUT em Tempo Real */}
+            <div className={cn(
+              "p-4 rounded-2xl border transition-all flex flex-col sm:flex-row items-center justify-between gap-3",
+              isHighCritical
+                ? "bg-rose-50/90 border-rose-300 ring-2 ring-rose-400/20"
+                : "bg-slate-50 border-slate-200"
+            )}>
+              <div className="flex items-center gap-3">
+                <div className={cn(
+                  "w-12 h-12 rounded-xl flex items-center justify-center font-black text-lg shrink-0",
+                  isHighCritical ? "bg-rose-600 text-white shadow-sm animate-pulse" : "bg-indigo-600 text-white"
+                )}>
+                  {currentGutScore}
+                </div>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-bold text-slate-900">
+                      Score GUT: <strong className={isHighCritical ? "text-rose-700 text-sm font-black" : "text-indigo-700 text-sm font-black"}>{currentGutScore}</strong> (escala 1 a 125)
+                    </span>
+                    <span className={cn(
+                      "px-2 py-0.5 rounded-full text-[10px] font-black border uppercase",
+                      gutMeta.badgeBg,
+                      gutMeta.badgeText,
+                      gutMeta.badgeBorder
+                    )}>
+                      {gutMeta.label}
+                    </span>
+                  </div>
+                  <p className={cn("text-[11px] font-medium mt-0.5", isHighCritical ? "text-rose-700 font-bold" : "text-slate-500")}>
+                    {isHighCritical
+                      ? '⚠️ Atenção: Score superior a 80! Demanda de criticidade elevada com ação imediata requerida.'
+                      : `Cálculo: ${gravidade} (G) × ${urgencia} (U) × ${tendencia} (T) = ${currentGutScore}`}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-200/70 rounded-xl transition-colors cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className={cn(
+                    "px-5 py-2 text-xs font-bold text-white rounded-xl transition-all shadow-sm flex items-center gap-2 cursor-pointer",
+                    isHighCritical ? "bg-rose-600 hover:bg-rose-700" : "bg-indigo-600 hover:bg-indigo-700",
+                    saving && "opacity-60 cursor-not-allowed"
+                  )}
+                >
+                  {saving ? (
+                    <span>Salvando...</span>
+                  ) : (
+                    <>
+                      <Save className="w-4 h-4" />
+                      <span>{tarefaToEdit ? 'Salvar Alterações' : 'Criar Tarefa'}</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
+          </form>
+        )}
+
+        {/* CONTEÚDO 2: COMENTÁRIOS (FLUXO VERTICAL) */}
+        {tarefaToEdit && activeTab === 'comentarios' && (
+          <div className="p-6 flex flex-col gap-4 max-h-[75vh] overflow-y-auto scrollbar-thin">
+            <TarefaComentariosTab
+              tarefa={tarefaToEdit}
+              onCountChange={handleComentariosCountChange}
+              onAuditUpdated={handleAuditUpdated}
+            />
+            <div className="flex items-center justify-end pt-2 border-t border-slate-100">
               <button
                 type="button"
                 onClick={onClose}
-                className="px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-200/70 rounded-xl transition-colors cursor-pointer"
+                className="px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
               >
-                Cancelar
-              </button>
-              <button
-                type="submit"
-                disabled={saving}
-                className={cn(
-                  "px-5 py-2 text-xs font-bold text-white rounded-xl transition-all shadow-sm flex items-center gap-2 cursor-pointer",
-                  isHighCritical ? "bg-rose-600 hover:bg-rose-700" : "bg-indigo-600 hover:bg-indigo-700",
-                  saving && "opacity-60 cursor-not-allowed"
-                )}
-              >
-                {saving ? (
-                  <span>Salvando...</span>
-                ) : (
-                  <>
-                    <Save className="w-4 h-4" />
-                    <span>{tarefaToEdit ? 'Salvar Alterações' : 'Criar Tarefa'}</span>
-                  </>
-                )}
+                Fechar
               </button>
             </div>
           </div>
-        </form>
+        )}
+
+        {/* CONTEÚDO 3: HISTÓRICO & AUDITORIA */}
+        {tarefaToEdit && activeTab === 'auditoria' && (
+          <div className="p-6 flex flex-col gap-4 max-h-[75vh] overflow-y-auto scrollbar-thin">
+            <TarefaAuditoriaTab
+              tarefa={tarefaToEdit}
+              refreshKey={auditRefreshKey}
+              onCountChange={setAuditCount}
+            />
+            <div className="flex items-center justify-end pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={onClose}
+                className="px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
+              >
+                Fechar
+              </button>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

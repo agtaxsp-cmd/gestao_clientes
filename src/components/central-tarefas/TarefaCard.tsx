@@ -1,13 +1,24 @@
 import React, { useState } from 'react';
 import { CentralTarefa, CentralTarefaStatus, isClientArchived } from '../../types';
 import { getGutCriticity } from '../../lib/gut';
-import { Calendar, Building2, User, MoreVertical, Edit2, Trash2, ArrowRight } from 'lucide-react';
+import {
+  Calendar,
+  Building2,
+  User,
+  MoreVertical,
+  Edit2,
+  Trash2,
+  ArrowRight,
+  MessageSquare,
+  History
+} from 'lucide-react';
 import { cn } from '../../lib/utils';
+import { TarefaModalTab } from './NovaTarefaModal';
 
 interface TarefaCardProps {
   key?: React.Key;
   tarefa: CentralTarefa;
-  onEdit: (tarefa: CentralTarefa) => void;
+  onEdit: (tarefa: CentralTarefa, initialTab?: TarefaModalTab) => void;
   onDelete: (id: string) => void;
   onMoveStatus: (id: string, newStatus: CentralTarefaStatus) => void;
 }
@@ -18,6 +29,7 @@ export default function TarefaCard({ tarefa, onEdit, onDelete, onMoveStatus }: T
 
   const gut = getGutCriticity(tarefa.gut_score);
   const isCritica = tarefa.gut_score >= 80;
+  const comentariosCount = tarefa.comentarios_count ?? 0;
 
   const handleDragStart = (e: React.DragEvent) => {
     setIsDragging(true);
@@ -96,10 +108,13 @@ export default function TarefaCard({ tarefa, onEdit, onDelete, onMoveStatus }: T
         </div>
 
         {/* Menu de Ações */}
-        <div className="relative">
+        <div className="relative" onClick={(e) => e.stopPropagation()}>
           <button
             type="button"
-            onClick={() => setShowMenu(!showMenu)}
+            onClick={(e) => {
+              e.stopPropagation();
+              setShowMenu(!showMenu);
+            }}
             className="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
             title="Opções"
           >
@@ -110,13 +125,17 @@ export default function TarefaCard({ tarefa, onEdit, onDelete, onMoveStatus }: T
             <>
               <div
                 className="fixed inset-0 z-40"
-                onClick={() => setShowMenu(false)}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setShowMenu(false);
+                }}
               />
-              <div className="absolute right-0 top-6 z-50 w-44 bg-white rounded-xl shadow-xl border border-slate-200 py-1 text-xs text-slate-700">
+              <div className="absolute right-0 top-6 z-50 w-48 bg-white rounded-xl shadow-xl border border-slate-200 py-1 text-xs text-slate-700">
                 {nextAction && (
                   <button
                     type="button"
-                    onClick={() => {
+                    onClick={(e) => {
+                      e.stopPropagation();
                       setShowMenu(false);
                       onMoveStatus(tarefa.id, nextAction.next);
                     }}
@@ -129,9 +148,10 @@ export default function TarefaCard({ tarefa, onEdit, onDelete, onMoveStatus }: T
 
                 <button
                   type="button"
-                  onClick={() => {
+                  onClick={(e) => {
+                    e.stopPropagation();
                     setShowMenu(false);
-                    onEdit(tarefa);
+                    onEdit(tarefa, 'detalhes');
                   }}
                   className="w-full px-3 py-2 text-left hover:bg-slate-50 flex items-center gap-2 cursor-pointer"
                 >
@@ -139,11 +159,38 @@ export default function TarefaCard({ tarefa, onEdit, onDelete, onMoveStatus }: T
                   <span>Editar Tarefa</span>
                 </button>
 
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setShowMenu(false);
+                    onEdit(tarefa, 'comentarios');
+                  }}
+                  className="w-full px-3 py-2 text-left hover:bg-slate-50 flex items-center gap-2 cursor-pointer"
+                >
+                  <MessageSquare className="w-3.5 h-3.5 text-slate-400" />
+                  <span>Comentários ({comentariosCount})</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setShowMenu(false);
+                    onEdit(tarefa, 'auditoria');
+                  }}
+                  className="w-full px-3 py-2 text-left hover:bg-slate-50 flex items-center gap-2 cursor-pointer"
+                >
+                  <History className="w-3.5 h-3.5 text-slate-400" />
+                  <span>Histórico & Auditoria</span>
+                </button>
+
                 <div className="border-t border-slate-100 my-1" />
 
                 <button
                   type="button"
-                  onClick={() => {
+                  onClick={(e) => {
+                    e.stopPropagation();
                     setShowMenu(false);
                     if (confirm('Tem certeza que deseja excluir esta tarefa?')) {
                       onDelete(tarefa.id);
@@ -160,23 +207,40 @@ export default function TarefaCard({ tarefa, onEdit, onDelete, onMoveStatus }: T
         </div>
       </div>
 
-      {/* Título */}
-      <h4 className={cn(
-        "text-xs font-bold text-slate-900 leading-snug mb-1.5 break-words [overflow-wrap:anywhere]",
-        tarefa.status === 'done' && "line-through text-slate-400"
-      )}>
-        {tarefa.titulo}
-      </h4>
+      {/* Área clicável de Título & Descrição (abre o popup diretamente) */}
+      <div
+        role="button"
+        tabIndex={0}
+        onClick={() => onEdit(tarefa, 'detalhes')}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            onEdit(tarefa, 'detalhes');
+          }
+        }}
+        title="Clique para abrir os detalhes da tarefa"
+        className="group/content -mx-1.5 px-1.5 py-1 rounded-xl hover:bg-slate-50/90 transition-colors cursor-pointer mb-2"
+      >
+        <h4 className={cn(
+          "text-xs font-bold text-slate-900 leading-snug mb-1 break-words [overflow-wrap:anywhere] group-hover/content:text-indigo-700 transition-colors",
+          tarefa.status === 'done' && "line-through text-slate-400"
+        )}>
+          {tarefa.titulo}
+        </h4>
 
-      {/* Descrição - sem cortar prematuramente, com quebra de linha suave */}
-      {tarefa.descricao && (
-        <p
-          className="text-[11px] text-slate-600 leading-relaxed mb-3 break-words [overflow-wrap:anywhere] line-clamp-4"
-          title={tarefa.descricao}
-        >
-          {tarefa.descricao}
-        </p>
-      )}
+        {tarefa.descricao ? (
+          <p
+            className="text-[11px] text-slate-600 leading-relaxed break-words [overflow-wrap:anywhere] line-clamp-4"
+            title={tarefa.descricao}
+          >
+            {tarefa.descricao}
+          </p>
+        ) : (
+          <p className="text-[10px] text-slate-400 italic">
+            Clique para abrir detalhes ou adicionar descrição...
+          </p>
+        )}
+      </div>
 
       {/* Tags de Contexto (Cliente e Prazo) */}
       <div className="space-y-1.5 pt-2 border-t border-slate-100/80 mb-3">
@@ -282,6 +346,40 @@ export default function TarefaCard({ tarefa, onEdit, onDelete, onMoveStatus }: T
             </div>
           )
         )}
+
+        {/* Atalhos rápidos: Comentários e Histórico & Auditoria */}
+        <div className="flex items-center justify-between gap-1.5 pt-1.5 mt-0.5 border-t border-slate-100/80">
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onEdit(tarefa, 'comentarios');
+            }}
+            className={cn(
+              "px-2 py-1 rounded-lg text-[10px] font-bold flex items-center gap-1 transition-colors cursor-pointer",
+              comentariosCount > 0
+                ? "bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border border-indigo-100"
+                : "text-slate-400 hover:text-indigo-600 hover:bg-slate-50"
+            )}
+            title="Abrir fluxo de comentários da tarefa"
+          >
+            <MessageSquare className="w-3 h-3 shrink-0" />
+            <span>{comentariosCount > 0 ? `${comentariosCount} comentário${comentariosCount > 1 ? 's' : ''}` : 'Comentar'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onEdit(tarefa, 'auditoria');
+            }}
+            className="px-2 py-1 rounded-lg text-[10px] font-semibold text-slate-400 hover:text-slate-700 hover:bg-slate-100 flex items-center gap-1 transition-colors cursor-pointer"
+            title="Consultar Histórico & Auditoria da tarefa"
+          >
+            <History className="w-3 h-3 shrink-0" />
+            <span>Histórico</span>
+          </button>
+        </div>
       </div>
     </div>
   );

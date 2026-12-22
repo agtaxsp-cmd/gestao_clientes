@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { CentralTarefa, CentralTarefaStatus } from '../../types';
 import TarefaCard from './TarefaCard';
+import { TarefaModalTab } from './NovaTarefaModal';
 import { Plus, Inbox, Clock, PlayCircle, FileCheck, CheckCircle2 } from 'lucide-react';
 import { cn } from '../../lib/utils';
 
@@ -9,7 +10,7 @@ interface KanbanColumnProps {
   title: string;
   tarefas: CentralTarefa[];
   onMoveStatus: (id: string, newStatus: CentralTarefaStatus) => void;
-  onEdit: (tarefa: CentralTarefa) => void;
+  onEdit: (tarefa: CentralTarefa, initialTab?: TarefaModalTab) => void;
   onDelete: (id: string) => void;
   onAddNew: (status: CentralTarefaStatus) => void;
 }

@@ -127,7 +127,7 @@ export function buildStatusReportSnapshot(params: BuildStatusReportParams): Stat
   // 1. Atividades das Fases Contratadas (sem vínculo com Outorgas, igual ao Calendário)
   const atividades: ReportActivitySnapshot[] = [];
 
-  // 1.1 Fase 1 — Diagnóstico (exclui etapas de Outorga)
+  // 1.1 Fase 1 - Diagnóstico (exclui etapas de Outorga)
   const f1Contracted = isPhaseAllowed('fase_1');
   if (f1Contracted) {
     const f1Phases = sortPhasesDeterministic(
@@ -187,7 +187,7 @@ export function buildStatusReportSnapshot(params: BuildStatusReportParams): Stat
     });
   }
 
-  // 2.2 Fase 2 (Plano de Ação) & Fase 3 (Governança) — visão mensal do ano de referência
+  // 2.2 Fase 2 (Plano de Ação) & Fase 3 (Governança) - visão mensal do ano de referência
   (['fase_2', 'fase_3'] as const).forEach((grupo) => {
     if (!isPhaseAllowed(grupo)) return;
     const phaseMeta = yamlCfg.phases[grupo];
@@ -241,7 +241,7 @@ export function buildStatusReportSnapshot(params: BuildStatusReportParams): Stat
         faseGrupo: grupo,
         faseLabel: phaseMeta.label,
         frente: phaseMeta.frente_default,
-        titulo: `${phaseMeta.short_label} — ${mesObj.nome}/${selectedYear}`,
+        titulo: `${phaseMeta.short_label} - ${mesObj.nome}/${selectedYear}`,
         dataInicio: startIso,
         dataFim: endIso,
         isMilestone: Boolean(startIso && endIso && startIso === endIso),
@@ -255,7 +255,7 @@ export function buildStatusReportSnapshot(params: BuildStatusReportParams): Stat
     });
   });
 
-  // 3. Tarefas Pendentes vinculadas ao Cliente (Central de Tarefas) — APENAS dados não sensíveis (sem descrição interna, sem GUT)
+  // 3. Tarefas Pendentes vinculadas ao Cliente (Central de Tarefas) - APENAS dados não sensíveis (sem descrição interna, sem GUT)
   const tarefasPendentes: ReportTaskPendingSnapshot[] = [];
   if (includeTarefasPendentes) {
     tarefas

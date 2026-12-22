@@ -1,12 +1,13 @@
 import React, { useState, useMemo } from 'react';
 import { CentralTarefa, CentralTarefaStatus } from '../../types';
 import { getGutCriticity } from '../../lib/gut';
-import { Building2, User, Calendar, Edit2, Trash2, CheckCircle2, Clock, ArrowUpDown, ArrowUp, ArrowDown } from 'lucide-react';
+import { Building2, Calendar, Edit2, Trash2, CheckCircle2, Clock, ArrowUpDown, ArrowUp, ArrowDown, MessageSquare, History } from 'lucide-react';
 import { cn } from '../../lib/utils';
+import { TarefaModalTab } from './NovaTarefaModal';
 
 interface GutRankingViewProps {
   tarefas: CentralTarefa[];
-  onEdit: (tarefa: CentralTarefa) => void;
+  onEdit: (tarefa: CentralTarefa, initialTab?: TarefaModalTab) => void;
   onDelete: (id: string) => void;
   onMoveStatus: (id: string, newStatus: CentralTarefaStatus) => void;
 }
@@ -141,7 +142,7 @@ export default function GutRankingView({ tarefas, onEdit, onDelete, onMoveStatus
         <div className="flex items-center gap-2">
           <Clock className="w-4 h-4 text-indigo-600" />
           <h4 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
-            Ranking de Prioridades — Matriz GUT (Gravidade × Urgência × Tendência)
+            Ranking de Prioridades - Matriz GUT (Gravidade × Urgência × Tendência)
           </h4>
         </div>
         <span className="text-[11px] text-slate-500 font-mono">
@@ -198,10 +199,14 @@ export default function GutRankingView({ tarefas, onEdit, onDelete, onMoveStatus
                     </span>
                   </td>
 
-                  {/* Título & Descrição */}
-                  <td className="px-4 py-3.5 max-w-xs">
+                  {/* Título & Descrição (clicável para abrir popup) */}
+                  <td
+                    onClick={() => onEdit(tarefa, 'detalhes')}
+                    title="Clique para abrir os detalhes da tarefa"
+                    className="px-4 py-3.5 max-w-xs cursor-pointer group/cell"
+                  >
                     <span className={cn(
-                      "font-bold text-slate-900 block",
+                      "font-bold text-slate-900 block group-hover/cell:text-indigo-700 transition-colors",
                       tarefa.status === 'done' && "line-through text-slate-400"
                     )}>
                       {tarefa.titulo}
@@ -306,6 +311,30 @@ export default function GutRankingView({ tarefas, onEdit, onDelete, onMoveStatus
                   {/* Ações */}
                   <td className="px-4 py-3.5 text-right whitespace-nowrap">
                     <div className="flex items-center justify-end gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => onEdit(tarefa, 'comentarios')}
+                        className={cn(
+                          "px-1.5 py-1 rounded-lg transition-colors cursor-pointer inline-flex items-center gap-1 text-[10px] font-bold",
+                          (tarefa.comentarios_count ?? 0) > 0
+                            ? "text-indigo-700 bg-indigo-50 hover:bg-indigo-100"
+                            : "text-slate-400 hover:text-indigo-600 hover:bg-indigo-50"
+                        )}
+                        title="Abrir comentários da tarefa"
+                      >
+                        <MessageSquare className="w-3.5 h-3.5" />
+                        {(tarefa.comentarios_count ?? 0) > 0 && (
+                          <span>{tarefa.comentarios_count}</span>
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onEdit(tarefa, 'auditoria')}
+                        className="p-1 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 transition-colors cursor-pointer"
+                        title="Histórico & Auditoria"
+                      >
+                        <History className="w-4 h-4" />
+                      </button>
                       {tarefa.status !== 'done' && (
                         <button
                           type="button"
@@ -318,7 +347,7 @@ export default function GutRankingView({ tarefas, onEdit, onDelete, onMoveStatus
                       )}
                       <button
                         type="button"
-                        onClick={() => onEdit(tarefa)}
+                        onClick={() => onEdit(tarefa, 'detalhes')}
                         className="p-1 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 transition-colors cursor-pointer"
                         title="Editar Tarefa"
                       >

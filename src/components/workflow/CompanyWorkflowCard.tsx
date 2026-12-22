@@ -198,7 +198,7 @@ export default function CompanyWorkflowCard({
           )}
         >
           <Compass className="w-4 h-4 text-indigo-600" />
-          <span>FASE 1 — DIAGNÓSTICO</span>
+          <span>FASE 1 - DIAGNÓSTICO</span>
           {isFase1Disabled ? (
             <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-200 text-slate-600">N/A</span>
           ) : (
@@ -222,7 +222,7 @@ export default function CompanyWorkflowCard({
           )}
         >
           <FileCheck className="w-4 h-4 text-blue-600" />
-          <span>FASE 2 — PLANO DE AÇÃO ({selectedYear})</span>
+          <span>FASE 2 - PLANO DE AÇÃO ({selectedYear})</span>
           {isFase2Disabled ? (
             <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-200 text-slate-600">N/A</span>
           ) : (
@@ -243,7 +243,7 @@ export default function CompanyWorkflowCard({
           )}
         >
           <ShieldCheck className="w-4 h-4 text-emerald-600" />
-          <span>FASE 3 — GOVERNANÇA ({selectedYear})</span>
+          <span>FASE 3 - GOVERNANÇA ({selectedYear})</span>
           {isFase3Disabled ? (
             <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-200 text-slate-600">N/A</span>
           ) : (
@@ -277,7 +277,7 @@ export default function CompanyWorkflowCard({
         {activeTab === 'fase_1' && (
           isFase1Disabled ? (
             <div className="p-8 text-center bg-slate-50 rounded-2xl border border-dashed border-slate-300 text-slate-500 text-xs">
-              Esta fase (Fase 1 — Diagnóstico) foi marcada como <strong>Não Aplicável (Não Contratada)</strong> para este cliente.
+              Esta fase (Fase 1 - Diagnóstico) foi marcada como <strong>Não Aplicável (Não Contratada)</strong> para este cliente.
             </div>
           ) : (
             <Phase1Stepper

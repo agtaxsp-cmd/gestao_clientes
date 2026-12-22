@@ -12,14 +12,14 @@ function esc(value: unknown): string {
 }
 
 function formatDateBr(iso?: string | null): string {
-  if (!iso) return '—';
+  if (!iso) return '-';
   const parts = iso.split('-');
   if (parts.length !== 3) return iso;
   return `${parts[2]}/${parts[1]}/${parts[0]}`;
 }
 
 function formatShortBr(iso?: string | null): string {
-  if (!iso) return '—';
+  if (!iso) return '-';
   const parts = iso.split('-');
   if (parts.length !== 3) return iso;
   return `${parts[2]}/${parts[1]}`;
@@ -188,9 +188,9 @@ export function buildPrintableStatusReportHtml(snapshot: StatusReportSnapshot, l
           <td class="dsc">${esc(a.faseLabel.split('·')[0])}</td>
           <td class="nowrap">${esc(period)}</td>
           <td><span class="sbadge" style="background:${st.bg};color:${st.text}">${esc(a.statusLabel)}</span></td>
-          <td>${a.areasCliente.length ? a.areasCliente.map(ar => `<span class="atag">${esc(ar)}</span>`).join('') : '<span class="dsc">—</span>'}</td>
-          <td class="dsc">${a.responsaveisAg.length ? esc(a.responsaveisAg.join(', ')) : '—'}</td>
-          <td class="dsc">${esc(a.entregavel || '—')}</td>
+          <td>${a.areasCliente.length ? a.areasCliente.map(ar => `<span class="atag">${esc(ar)}</span>`).join('') : '<span class="dsc">-</span>'}</td>
+          <td class="dsc">${a.responsaveisAg.length ? esc(a.responsaveisAg.join(', ')) : '-'}</td>
+          <td class="dsc">${esc(a.entregavel || '-')}</td>
         </tr>`;
     })
     .join('');
@@ -199,7 +199,7 @@ export function buildPrintableStatusReportHtml(snapshot: StatusReportSnapshot, l
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8" />
-<title>${esc(cfg.brand.name)} | Status Report — ${esc(snapshot.cliente.razaoSocial)}</title>
+<title>${esc(cfg.brand.name)} | Status Report - ${esc(snapshot.cliente.razaoSocial)}</title>
 <style>
   @page { size: A4 landscape; margin: 10mm; }
   * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
@@ -318,7 +318,7 @@ export function buildPrintableStatusReportHtml(snapshot: StatusReportSnapshot, l
       </div>`).join('')}
     <div class="kpi ${snapshot.resumo.proximoMarco?.critico ? 'crit' : 'warn'}">
       <div class="l">${snapshot.resumo.proximoMarco?.critico ? 'Ponto Crítico' : 'Próximo Marco'}</div>
-      <div class="v" style="font-size:13px">${esc(snapshot.resumo.proximoMarco?.titulo || '—')}</div>
+      <div class="v" style="font-size:13px">${esc(snapshot.resumo.proximoMarco?.titulo || '-')}</div>
       <div class="s">${snapshot.resumo.proximoMarco ? formatDateBr(snapshot.resumo.proximoMarco.data) : 'Sem data futura'}</div>
     </div>
     ${snapshot.marcoRegulatorio ? `
@@ -365,7 +365,7 @@ export function buildPrintableStatusReportHtml(snapshot: StatusReportSnapshot, l
               <b>${p.critico ? '[CRÍTICO] ' : ''}${esc(p.titulo)}</b>
               ${p.areas.length ? `<div>${p.areas.map(a => `<span class="atag">${esc(a)}</span>`).join('')}</div>` : ''}
             </div>
-            <span class="nowrap code">${esc(p.prazo.includes('-') ? formatDateBr(p.prazo) : p.prazo || '—')}</span>
+            <span class="nowrap code">${esc(p.prazo.includes('-') ? formatDateBr(p.prazo) : p.prazo || '-')}</span>
           </li>`).join('')}
         ${snapshot.tarefasPendentes.map(t => `
           <li>
@@ -411,7 +411,7 @@ export function generateInteractiveStatusHtml(snapshot: StatusReportSnapshot, lo
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>${esc(cfg.brand.name)} | ${esc(snapshot.cliente.razaoSocial)} — Status Report</title>
+<title>${esc(cfg.brand.name)} | ${esc(snapshot.cliente.razaoSocial)} - Status Report</title>
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
 <style>
@@ -543,8 +543,8 @@ const DATA = ${payloadJson};
 const S = DATA.snapshot;
 const CFG = DATA.config;
 const esc = v => String(v ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const fmtBr = iso => { if (!iso) return '—'; const p = iso.split('-'); return p.length === 3 ? p[2]+'/'+p[1]+'/'+p[0] : iso; };
-const fmtShort = iso => { if (!iso) return '—'; const p = iso.split('-'); return p.length === 3 ? p[2]+'/'+p[1] : iso; };
+const fmtBr = iso => { if (!iso) return '-'; const p = iso.split('-'); return p.length === 3 ? p[2]+'/'+p[1]+'/'+p[0] : iso; };
+const fmtShort = iso => { if (!iso) return '-'; const p = iso.split('-'); return p.length === 3 ? p[2]+'/'+p[1] : iso; };
 const toDays = iso => { const p = iso.split('-').map(Number); return Date.UTC(p[0], p[1]-1, p[2])/864e5; };
 const MES = ['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
 
@@ -635,7 +635,7 @@ function renderTable(list) {
   return '<table class="acts"><thead><tr><th>#</th><th>Atividade</th><th>Fase</th><th>Período</th><th>Status</th><th>Áreas</th><th>Responsável AG</th><th>Entregável</th></tr></thead><tbody>' + list.map(a => {
     const st = CFG.status_labels[a.status];
     const per = a.dataInicio ? (a.isMilestone || !a.dataFim ? fmtBr(a.dataInicio) : fmtShort(a.dataInicio) + ' a ' + fmtShort(a.dataFim)) : 'A definir';
-    return '<tr><td class="code">' + esc(a.codigo) + '</td><td><b>' + esc(a.titulo) + '</b>' + (a.descricaoCliente ? '<div class="dsc">' + esc(a.descricaoCliente) + '</div>' : '') + '</td><td class="dsc">' + esc(a.faseLabel.split('·')[0]) + '</td><td style="white-space:nowrap">' + per + '</td><td><span class="sbadge" style="background:' + st.bg + ';color:' + st.text + '">' + esc(a.statusLabel) + '</span></td><td>' + (a.areasCliente.length ? a.areasCliente.map(ar => '<span class="atag">' + esc(ar) + '</span>').join('') : '<span class="dsc">—</span>') + '</td><td class="dsc">' + (a.responsaveisAg.length ? esc(a.responsaveisAg.join(', ')) : '—') + '</td><td class="dsc">' + esc(a.entregavel || '—') + '</td></tr>';
+    return '<tr><td class="code">' + esc(a.codigo) + '</td><td><b>' + esc(a.titulo) + '</b>' + (a.descricaoCliente ? '<div class="dsc">' + esc(a.descricaoCliente) + '</div>' : '') + '</td><td class="dsc">' + esc(a.faseLabel.split('·')[0]) + '</td><td style="white-space:nowrap">' + per + '</td><td><span class="sbadge" style="background:' + st.bg + ';color:' + st.text + '">' + esc(a.statusLabel) + '</span></td><td>' + (a.areasCliente.length ? a.areasCliente.map(ar => '<span class="atag">' + esc(ar) + '</span>').join('') : '<span class="dsc">-</span>') + '</td><td class="dsc">' + (a.responsaveisAg.length ? esc(a.responsaveisAg.join(', ')) : '-') + '</td><td class="dsc">' + esc(a.entregavel || '-') + '</td></tr>';
   }).join('') + '</tbody></table>';
 }
 
@@ -647,7 +647,7 @@ function render() {
     if (selArea && !a.areasCliente.includes(selArea)) return false;
     return true;
   });
-  const pendHtml = S.pendenciasCliente.map(p => '<li class="' + (p.critico ? 'crit' : '') + '"><div><b>' + esc(p.titulo) + '</b><div>' + p.areas.map(ar => '<span class="atag">' + esc(ar) + '</span>').join('') + '</div></div><span class="code">' + esc(p.prazo.includes('-') ? fmtBr(p.prazo) : p.prazo || '—') + '</span></li>').join('')
+  const pendHtml = S.pendenciasCliente.map(p => '<li class="' + (p.critico ? 'crit' : '') + '"><div><b>' + esc(p.titulo) + '</b><div>' + p.areas.map(ar => '<span class="atag">' + esc(ar) + '</span>').join('') + '</div></div><span class="code">' + esc(p.prazo.includes('-') ? fmtBr(p.prazo) : p.prazo || '-') + '</span></li>').join('')
     + S.tarefasPendentes.map(t => '<li><div><b>' + esc(t.titulo) + '</b><div class="dsc">' + esc(t.statusLabel) + (t.responsaveis.length ? ' · ' + esc(t.responsaveis.join(', ')) : '') + '</div></div><span class="code" style="color:' + (t.atrasada ? 'var(--alert)' : 'var(--navy-3)') + '">' + (t.dataVencimento ? fmtBr(t.dataVencimento) : 'Sem prazo') + '</span></li>').join('');
 
   const ritHtml = S.rituais.map(r => '<li><div><b>' + esc(r.titulo) + '</b> <span class="atag">' + esc(r.frequencia) + '</span><div class="dsc">' + esc(r.descricao) + '</div></div></li>').join('');

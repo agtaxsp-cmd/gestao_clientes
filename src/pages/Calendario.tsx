@@ -21,6 +21,11 @@ import {
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { logActivity } from '../lib/logger';
+import {
+  RawCentralTarefaRow,
+  buildCentralTarefaDiff,
+  normalizeCentralTarefa
+} from '../lib/centralTarefasAudit';
 import { useAuth } from '../contexts/AuthContext';
 import {
   Client,
@@ -203,10 +208,25 @@ export default function Calendario() {
         supabase
           .from('central_tarefas')
           .select(`
-            *,
-            client:clients(*),
-            responsavel:team_members!responsavel_id(*),
-            responsavel_revisao:team_members!responsavel_revisao_id(*)
+            id,
+            titulo,
+            descricao,
+            client_id,
+            responsavel_id,
+            responsavel_revisao_id,
+            status,
+            gravidade,
+            urgencia,
+            tendencia,
+            gut_score,
+            data_inicio,
+            data_vencimento,
+            created_at,
+            updated_at,
+            client:clients(id, cnpj, nome_grupo, razao_social, cnae_principal, segmento, regime, tipo_contrato, status_cliente, ui_color),
+            responsavel:team_members!responsavel_id(id, nome, cargo, iniciais, ui_color_bg, ui_color_text),
+            responsavel_revisao:team_members!responsavel_revisao_id(id, nome, cargo, iniciais, ui_color_bg, ui_color_text),
+            comentarios:central_tarefas_comentarios(count)
           `)
           .order('data_vencimento', { ascending: true, nullsFirst: false })
       ]);
@@ -225,7 +245,8 @@ export default function Calendario() {
       setMembers(membersData || []);
       setAssignments(assignData || []);
       setPipelines(pipeData || []);
-      setTarefas((tarefasData as CentralTarefa[]) || []);
+      const rawTarefas = (tarefasData as unknown as RawCentralTarefaRow[]) || [];
+      setTarefas(rawTarefas.map(normalizeCentralTarefa));
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err);
       console.error('Erro ao carregar calendário:', message);
@@ -423,7 +444,7 @@ export default function Calendario() {
           stepNum: 1,
           month: mp.mes_referencia || 1,
           year: mp.ano_referencia || today.getFullYear(),
-          title: `${modLabel} — ${mesObj?.sigla || `M${mp.mes_referencia}`}/${mp.ano_referencia || ''}`,
+          title: `${modLabel} - ${mesObj?.sigla || `M${mp.mes_referencia}`}/${mp.ano_referencia || ''}`,
           startDate,
           endDate,
           isMilestone: startDate.getTime() === endDate.getTime(),
@@ -607,19 +628,19 @@ export default function Calendario() {
       const modDefs: { key: CalendarScheduleItem['grupo'] | 'diagnostico'; title: string; badge: string; badgeClass: string }[] = [
         {
           key: 'diagnostico',
-          title: 'Fase 1 — Diagnóstico',
+          title: 'Fase 1 - Diagnóstico',
           badge: 'Diagnóstico',
           badgeClass: 'bg-indigo-50 text-indigo-700 border-indigo-200'
         },
         {
           key: 'fase_2',
-          title: 'Fase 2 — Plano de Ação',
+          title: 'Fase 2 - Plano de Ação',
           badge: 'Plano de Ação',
           badgeClass: 'bg-blue-50 text-blue-700 border-blue-200'
         },
         {
           key: 'fase_3',
-          title: 'Fase 3 — Governança',
+          title: 'Fase 3 - Governança',
           badge: 'Governança',
           badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200'
         },
@@ -1021,7 +1042,9 @@ export default function Calendario() {
     data_vencimento?: string | null;
   }) => {
     if (!payload.id) return;
-    const { error: upErr } = await supabase
+    const previousTask = tarefas.find(t => t.id === payload.id);
+
+    const { data: updatedData, error: upErr } = await supabase
       .from('central_tarefas')
       .update({
         titulo: payload.titulo,
@@ -1037,15 +1060,44 @@ export default function Calendario() {
         data_vencimento: payload.data_vencimento || null,
         updated_at: new Date().toISOString()
       })
-      .eq('id', payload.id);
+      .eq('id', payload.id)
+      .select(`
+        id,
+        titulo,
+        descricao,
+        client_id,
+        responsavel_id,
+        responsavel_revisao_id,
+        status,
+        gravidade,
+        urgencia,
+        tendencia,
+        gut_score,
+        data_inicio,
+        data_vencimento,
+        created_at,
+        updated_at,
+        client:clients(id, cnpj, nome_grupo, razao_social, cnae_principal, segmento, regime, tipo_contrato, status_cliente, ui_color),
+        responsavel:team_members!responsavel_id(id, nome, cargo, iniciais, ui_color_bg, ui_color_text),
+        responsavel_revisao:team_members!responsavel_revisao_id(id, nome, cargo, iniciais, ui_color_bg, ui_color_text),
+        comentarios:central_tarefas_comentarios(count)
+      `)
+      .single();
 
     if (upErr) throw upErr;
 
+    const updatedTask = normalizeCentralTarefa(updatedData as unknown as RawCentralTarefaRow);
+    const diffs = previousTask ? buildCentralTarefaDiff(previousTask, updatedTask) : [];
+    const diffSummary = diffs.length > 0
+      ? `Alterações: ${diffs.join(' • ')}`
+      : 'atualizada diretamente na linha do tempo';
+
     await logActivity({
       titulo: 'Tarefa Atualizada via Calendário',
-      descricao: `Tarefa "${payload.titulo}" atualizada diretamente na linha do tempo`,
-      tipo_log: 'info',
+      descricao: `Tarefa "${payload.titulo}" - ${diffSummary}`,
+      tipo_log: updatedTask.status === 'done' && previousTask?.status !== 'done' ? 'success' : 'info',
       client_id: payload.client_id || null,
+      tarefa_id: payload.id,
       usuario_nome: getUserName()
     });
 
@@ -1518,7 +1570,7 @@ export default function Calendario() {
                           <td className="py-2.5 px-4 text-slate-600">
                             {item.responsibles.length > 0
                               ? item.responsibles.map(m => m.nome.split(' ')[0]).join(', ')
-                              : '—'}
+                              : '-'}
                           </td>
                         </tr>
                       );
@@ -1579,6 +1631,10 @@ export default function Calendario() {
         }}
         onSave={handleSaveCalendarTask}
         tarefaToEdit={editingTask}
+        onComentariosCountChange={(tarefaId, count) => {
+          setTarefas(prev => prev.map(t => (t.id === tarefaId ? { ...t, comentarios_count: count } : t)));
+          setEditingTask(prev => (prev && prev.id === tarefaId ? { ...prev, comentarios_count: count } : prev));
+        }}
         clients={allClients}
         members={members}
       />

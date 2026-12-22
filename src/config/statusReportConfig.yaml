@@ -88,14 +88,14 @@ phases:
     code: "F2"
     label: "Fase 2 · Plano de Ação"
     short_label: "Plano de Ação"
-    frente_default: "Acompanhamento Mensal — Plano de Ação"
+    frente_default: "Acompanhamento Mensal - Plano de Ação"
     lead: "Desdobramento do diagnóstico em plano de ação estruturado por frente de trabalho e acompanhamento contínuo das entregas mensais."
     entregavel_default: "Acompanhamento mensal do Plano de Ação"
   fase_3:
     code: "F3"
     label: "Fase 3 · Governança e Compliance"
     short_label: "Governança e Compliance"
-    frente_default: "Ciclo Mensal — Governança e Compliance"
+    frente_default: "Ciclo Mensal - Governança e Compliance"
     lead: "Revisão periódica de conformidade fiscal, governança tributária e monitoramento contínuo de riscos e obrigações."
     entregavel_default: "Relatório mensal de Governança e Compliance"
 

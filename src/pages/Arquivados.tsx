@@ -609,7 +609,7 @@ export default function Arquivados() {
                         <div className="flex items-center justify-between flex-wrap gap-2">
                           <h4 className="text-sm font-bold text-slate-900 flex items-center gap-2">
                             <Compass className="w-4 h-4 text-indigo-600" />
-                            Fase 1 — Diagnóstico
+                            Fase 1 - Diagnóstico
                           </h4>
                           <span className="text-xs font-semibold text-indigo-700 bg-indigo-50 px-2.5 py-0.5 rounded-full border border-indigo-200">
                             Status: {f1Pipe?.status || 'Não iniciado'} {f1Pipe?.periodo_escopo ? `• Escopo: ${f1Pipe.periodo_escopo}` : ''}
@@ -662,7 +662,7 @@ export default function Arquivados() {
                     <div className="flex items-center justify-between flex-wrap gap-2">
                       <h4 className="text-sm font-bold text-slate-900 flex items-center gap-2">
                         <ShieldCheck className="w-4 h-4 text-emerald-600" />
-                        Fases Mensais — Plano de Ação & Governança
+                        Fases Mensais - Plano de Ação & Governança
                       </h4>
                       <select
                         value={selectedWorkflowYear}
@@ -678,7 +678,7 @@ export default function Arquivados() {
                     {(['fase_2', 'fase_3'] as const).map((grupo) => (
                       <div key={grupo} className="flex flex-col gap-2">
                         <span className="text-xs font-bold text-slate-700">
-                          {grupo === 'fase_2' ? 'Fase 2 — Plano de Ação' : 'Fase 3 — Governança'} ({selectedWorkflowYear})
+                          {grupo === 'fase_2' ? 'Fase 2 - Plano de Ação' : 'Fase 3 - Governança'} ({selectedWorkflowYear})
                         </span>
                         <div className="grid grid-cols-3 sm:grid-cols-6 lg:grid-cols-12 gap-1.5">
                           {MESES.map((m) => {

@@ -3,6 +3,34 @@ import { supabase } from '../lib/supabase';
 import { CentralTarefa, CentralTarefaStatus } from '../types';
 import { calculateGutScore, getGutCriticity } from '../lib/gut';
 import { logActivity } from '../lib/logger';
+import {
+  CENTRAL_TAREFA_STATUS_LABELS,
+  RawCentralTarefaRow,
+  buildCentralTarefaDiff,
+  normalizeCentralTarefa
+} from '../lib/centralTarefasAudit';
+
+const CENTRAL_TAREFA_SELECT = `
+  id,
+  titulo,
+  descricao,
+  client_id,
+  responsavel_id,
+  responsavel_revisao_id,
+  status,
+  gravidade,
+  urgencia,
+  tendencia,
+  gut_score,
+  data_inicio,
+  data_vencimento,
+  created_at,
+  updated_at,
+  client:clients(id, cnpj, nome_grupo, razao_social, cnae_principal, segmento, regime, tipo_contrato, status_cliente, ui_color),
+  responsavel:team_members!responsavel_id(id, nome, cargo, iniciais, ui_color_bg, ui_color_text),
+  responsavel_revisao:team_members!responsavel_revisao_id(id, nome, cargo, iniciais, ui_color_bg, ui_color_text),
+  comentarios:central_tarefas_comentarios(count)
+`;
 
 export function useCentralTarefas() {
   const [tarefas, setTarefas] = useState<CentralTarefa[]>([]);
@@ -16,18 +44,14 @@ export function useCentralTarefas() {
 
       const { data, error: fetchErr } = await supabase
         .from('central_tarefas')
-        .select(`
-          *,
-          client:clients(*),
-          responsavel:team_members!responsavel_id(*),
-          responsavel_revisao:team_members!responsavel_revisao_id(*)
-        `)
+        .select(CENTRAL_TAREFA_SELECT)
         .order('gut_score', { ascending: false })
         .order('urgencia', { ascending: false })
         .order('created_at', { ascending: false });
 
       if (fetchErr) throw fetchErr;
-      setTarefas((data as CentralTarefa[]) || []);
+      const rows = (data as unknown as RawCentralTarefaRow[]) || [];
+      setTarefas(rows.map(normalizeCentralTarefa));
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
       console.error('Erro ao buscar tarefas da Central:', msg);
@@ -40,6 +64,13 @@ export function useCentralTarefas() {
   useEffect(() => {
     fetchTarefas();
   }, [fetchTarefas]);
+
+  // Atualiza contador de comentários em memória quando usuário comenta/exclui no modal
+  const setComentariosCount = useCallback((tarefaId: string, count: number) => {
+    setTarefas(prev =>
+      prev.map(t => (t.id === tarefaId ? { ...t, comentarios_count: Math.max(0, count) } : t))
+    );
+  }, []);
 
   // Criar nova tarefa
   const createTarefa = async (payload: {
@@ -80,29 +111,25 @@ export function useCentralTarefas() {
           data_inicio: payload.data_inicio || null,
           data_vencimento: payload.data_vencimento || null
         })
-        .select(`
-          *,
-          client:clients(*),
-          responsavel:team_members!responsavel_id(*),
-          responsavel_revisao:team_members!responsavel_revisao_id(*)
-        `)
+        .select(CENTRAL_TAREFA_SELECT)
         .single();
 
       if (insertErr) throw insertErr;
 
-      const newRecord = data as CentralTarefa;
+      const newRecord = normalizeCentralTarefa(data as unknown as RawCentralTarefaRow);
       setTarefas(prev => {
         const next = [newRecord, ...prev];
         return next.sort((a, b) => (b.gut_score || 0) - (a.gut_score || 0));
       });
 
-      // Registrar atividade nas notificações
-      const gutMeta = getGutCriticity(newRecord.gut_score);
+      // Registrar atividade na auditoria e notificações
+      const gutMeta = getGutCriticity(gut_score);
       await logActivity({
         titulo: 'Nova Tarefa Criada (Central de Tarefas)',
         descricao: `Tarefa "${newRecord.titulo}" criada com Score GUT ${newRecord.gut_score} (${gutMeta.label})${newRecord.client ? ` para ${newRecord.client.razao_social}` : ''}`,
         tipo_log: newRecord.gut_score >= 80 ? 'error' : 'info',
-        client_id: newRecord.client_id
+        client_id: newRecord.client_id,
+        tarefa_id: newRecord.id
       });
       window.dispatchEvent(new CustomEvent('calendario-updated'));
 
@@ -112,14 +139,6 @@ export function useCentralTarefas() {
       console.error('Erro ao criar tarefa:', msg);
       throw err;
     }
-  };
-
-  const STATUS_NAME_MAP: Record<CentralTarefaStatus, string> = {
-    backlog: 'Backlog',
-    todo: 'A Fazer',
-    in_progress: 'Em Andamento',
-    in_review: 'Revisão',
-    done: 'Concluído'
   };
 
   // Atualizar status (com atualização otimista para o Kanban)
@@ -143,13 +162,14 @@ export function useCentralTarefas() {
       if (upErr) throw upErr;
 
       if (target) {
-        const fromLabel = STATUS_NAME_MAP[target.status];
-        const toLabel = STATUS_NAME_MAP[newStatus];
+        const fromLabel = CENTRAL_TAREFA_STATUS_LABELS[target.status];
+        const toLabel = CENTRAL_TAREFA_STATUS_LABELS[newStatus];
         await logActivity({
           titulo: 'Status de Tarefa Alterado',
           descricao: `Tarefa "${target.titulo}" movida de [${fromLabel}] para [${toLabel}]`,
-          tipo_log: 'info',
-          client_id: target.client_id
+          tipo_log: newStatus === 'done' ? 'success' : 'info',
+          client_id: target.client_id,
+          tarefa_id: target.id
         });
       }
       window.dispatchEvent(new CustomEvent('calendario-updated'));
@@ -197,27 +217,28 @@ export function useCentralTarefas() {
           updated_at: new Date().toISOString()
         })
         .eq('id', id)
-        .select(`
-          *,
-          client:clients(*),
-          responsavel:team_members!responsavel_id(*),
-          responsavel_revisao:team_members!responsavel_revisao_id(*)
-        `)
+        .select(CENTRAL_TAREFA_SELECT)
         .single();
 
       if (upErr) throw upErr;
 
-      const updatedRecord = data as CentralTarefa;
+      const updatedRecord = normalizeCentralTarefa(data as unknown as RawCentralTarefaRow);
       setTarefas(prev => {
         const next = prev.map(t => t.id === id ? updatedRecord : t);
         return next.sort((a, b) => (b.gut_score || 0) - (a.gut_score || 0));
       });
 
+      const diffs = current ? buildCentralTarefaDiff(current, updatedRecord) : [];
+      const diffSummary = diffs.length > 0
+        ? `Alterações: ${diffs.join(' • ')}`
+        : `Dados salvos sem alteração de campos (GUT ${updatedRecord.gut_score})`;
+
       await logActivity({
         titulo: 'Tarefa Atualizada (Central de Tarefas)',
-        descricao: `Tarefa "${updatedRecord.titulo}" atualizada (GUT ${updatedRecord.gut_score})`,
-        tipo_log: 'info',
-        client_id: updatedRecord.client_id
+        descricao: `Tarefa "${updatedRecord.titulo}" - ${diffSummary}`,
+        tipo_log: updatedRecord.status === 'done' && current?.status !== 'done' ? 'success' : 'info',
+        client_id: updatedRecord.client_id,
+        tarefa_id: updatedRecord.id
       });
       window.dispatchEvent(new CustomEvent('calendario-updated'));
 
@@ -247,7 +268,8 @@ export function useCentralTarefas() {
           titulo: 'Tarefa Excluída (Central de Tarefas)',
           descricao: `Tarefa "${deleted.titulo}" foi removida da Central`,
           tipo_log: 'info',
-          client_id: deleted.client_id
+          client_id: deleted.client_id,
+          tarefa_id: null
         });
       }
       window.dispatchEvent(new CustomEvent('calendario-updated'));
@@ -263,6 +285,7 @@ export function useCentralTarefas() {
     loading,
     error,
     fetchTarefas,
+    setComentariosCount,
     createTarefa,
     updateStatus,
     updateTarefa,

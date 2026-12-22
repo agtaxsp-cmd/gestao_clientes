@@ -4,7 +4,7 @@ import { CentralTarefa, CentralTarefaStatus, Client, TeamMember, isClientArchive
 import { supabase } from '../lib/supabase';
 import KanbanColumn from '../components/central-tarefas/KanbanColumn';
 import GutRankingView from '../components/central-tarefas/GutRankingView';
-import NovaTarefaModal from '../components/central-tarefas/NovaTarefaModal';
+import NovaTarefaModal, { TarefaModalTab } from '../components/central-tarefas/NovaTarefaModal';
 import {
   KanbanSquare,
   Plus,
@@ -28,6 +28,7 @@ export default function CentralTarefas() {
     loading,
     error,
     fetchTarefas,
+    setComentariosCount,
     createTarefa,
     updateStatus,
     updateTarefa,
@@ -67,6 +68,7 @@ export default function CentralTarefas() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [tarefaToEdit, setTarefaToEdit] = useState<CentralTarefa | null>(null);
   const [modalInitialStatus, setModalInitialStatus] = useState<CentralTarefaStatus>('todo');
+  const [modalInitialTab, setModalInitialTab] = useState<TarefaModalTab>('detalhes');
 
   // Filtragem das tarefas
   const filteredTarefas = useMemo(() => {
@@ -121,11 +123,13 @@ export default function CentralTarefas() {
   const handleOpenCreateModal = (initialColStatus: CentralTarefaStatus = 'todo') => {
     setTarefaToEdit(null);
     setModalInitialStatus(initialColStatus);
+    setModalInitialTab('detalhes');
     setIsModalOpen(true);
   };
 
-  const handleOpenEditModal = (tarefa: CentralTarefa) => {
+  const handleOpenEditModal = (tarefa: CentralTarefa, initialTab: TarefaModalTab = 'detalhes') => {
     setTarefaToEdit(tarefa);
+    setModalInitialTab(initialTab);
     setIsModalOpen(true);
   };
 
@@ -430,6 +434,8 @@ export default function CentralTarefas() {
         onSave={handleSaveModal}
         tarefaToEdit={tarefaToEdit}
         initialStatus={modalInitialStatus}
+        initialTab={modalInitialTab}
+        onComentariosCountChange={setComentariosCount}
         clients={clients}
         members={members}
       />

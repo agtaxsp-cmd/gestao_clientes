@@ -423,7 +423,7 @@ export default function ControleOutorga() {
           <div>
             <div className="flex items-center gap-2">
               <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/20 text-indigo-300 border border-indigo-400/30 uppercase tracking-wider">
-                Clientes Recorrentes — Fase 1
+                Clientes Recorrentes - Fase 1
               </span>
             </div>
             <h1 className="text-2xl font-black text-white mt-1 tracking-tight">

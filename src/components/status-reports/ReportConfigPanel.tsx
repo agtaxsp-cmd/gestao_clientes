@@ -210,7 +210,7 @@ export default function ReportConfigPanel({
       <div className="bg-white rounded-2xl border border-slate-200 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs">
         <div>
           <h3 className="text-sm font-bold text-slate-900">
-            Configuração Dinâmica do Relatório — {clientName}
+            Configuração Dinâmica do Relatório - {clientName}
           </h3>
           <p className="text-xs text-slate-500 mt-0.5">
             Personalize áreas, rituais de governança, entregáveis e pendências do cliente. Os dados são salvos no banco por empresa.
@@ -607,7 +607,7 @@ export default function ReportConfigPanel({
         <div className="flex items-center gap-2">
           <ListChecks className="w-4 h-4 text-indigo-600" />
           <h4 className="text-xs font-bold uppercase tracking-wider text-slate-800">
-            Entregáveis e Áreas por Etapa (Opcional — Sobrescreve Padrão YAML)
+            Entregáveis e Áreas por Etapa (Opcional - Sobrescreve Padrão YAML)
           </h4>
         </div>
 

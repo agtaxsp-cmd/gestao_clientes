@@ -159,7 +159,7 @@ export function resolveMonthlyStatus(pipe: WorkflowPipeline | undefined): Normal
 }
 
 /* ──────────────────────────────────────────────────────────────────────────
- * 1. TABELA DO MÓDULO DIAGNÓSTICO (FASE 1) — Clientes × Etapas
+ * 1. TABELA DO MÓDULO DIAGNÓSTICO (FASE 1) - Clientes × Etapas
  * ────────────────────────────────────────────────────────────────────────── */
 interface DiagnosticoTableViewProps {
   clients: Client[];
@@ -188,7 +188,7 @@ export function DiagnosticoTableView({
     <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden flex flex-col">
       <div className="bg-slate-50 px-6 py-3 border-b border-slate-200 flex items-center justify-between flex-wrap gap-3">
         <span className="text-xs font-semibold text-slate-700 uppercase tracking-wider">
-          Visão Diagnóstico (Fase 1) — Clique em uma bolinha para abrir o popup de detalhes
+          Visão Diagnóstico (Fase 1) - Clique em uma bolinha para abrir o popup de detalhes
         </span>
         <StatusLegend />
       </div>
@@ -258,7 +258,7 @@ export function DiagnosticoTableView({
                       if (phaseIdx < 0 || isDisabled) {
                         return (
                           <td key={colName} className="py-3 px-2 text-center text-slate-300 text-xs">
-                            {isDisabled ? <StatusDot status="na" /> : '—'}
+                            {isDisabled ? <StatusDot status="na" /> : '-'}
                           </td>
                         );
                       }
@@ -283,7 +283,7 @@ export function DiagnosticoTableView({
                           key={colName}
                           onClick={() => onOpenDetail(client, 'fase_1', stepNum, null)}
                           className="py-2.5 px-2 text-center cursor-pointer hover:bg-slate-100 transition-colors align-top"
-                          title={`${colName} — ${client.razao_social} (${statusLabel})${respTooltip}`}
+                          title={`${colName} - ${client.razao_social} (${statusLabel})${respTooltip}`}
                         >
                           <DotWithResponsible status={stepStatus} responsibles={responsibles} />
                         </td>
@@ -382,7 +382,7 @@ export function MonthlyModuleTableView({
     <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden flex flex-col">
       <div className="bg-slate-50 px-6 py-3 border-b border-slate-200 flex items-center justify-between flex-wrap gap-3">
         <span className="text-xs font-semibold text-slate-700 uppercase tracking-wider">
-          Visão Sintética Anual — {moduleTitle} ({selectedYear}) — Clique em um mês para abrir detalhes
+          Visão Sintética Anual - {moduleTitle} ({selectedYear}) - Clique em um mês para abrir detalhes
         </span>
         <StatusLegend />
       </div>
@@ -486,7 +486,7 @@ export function MonthlyModuleTableView({
                           key={m.id}
                           onClick={() => onOpenDetail(client, grupo, 1, m.id)}
                           className="py-2.5 px-2 text-center cursor-pointer hover:bg-slate-100 transition-colors align-top"
-                          title={`Abrir ${moduleTitle} — ${m.nome}/${selectedYear} para ${client.razao_social} (${statusLabel})${respTooltip}`}
+                          title={`Abrir ${moduleTitle} - ${m.nome}/${selectedYear} para ${client.razao_social} (${statusLabel})${respTooltip}`}
                         >
                           <DotWithResponsible status={cellStatus} responsibles={responsibles} />
                         </td>
@@ -704,7 +704,7 @@ export function ScheduleTableView({
       <div className="bg-slate-50 px-6 py-3 border-b border-slate-200 flex items-center justify-between flex-wrap gap-2">
         <span className="text-xs font-semibold text-slate-700 uppercase tracking-wider flex items-center gap-2">
           <Calendar className="w-4 h-4 text-purple-600" />
-          Cronograma Consolidado — Marcos AS-IS, TO-BE e Escopo (Fase 1)
+          Cronograma Consolidado - Marcos AS-IS, TO-BE e Escopo (Fase 1)
         </span>
         <span className="text-xs text-slate-500">
           Edite as datas diretamente na tabela ou abra o popup de etapas
@@ -791,7 +791,7 @@ export function ScheduleTableView({
                     <td className="py-3 px-4 text-center whitespace-nowrap">
                       <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-700 bg-slate-50 px-2.5 py-1 rounded-lg border border-slate-200">
                         <Clock className="w-3 h-3 text-emerald-600" />
-                        {totalDias > 0 ? `${totalDias} dias` : '—'}
+                        {totalDias > 0 ? `${totalDias} dias` : '-'}
                       </span>
                     </td>
                     <td className="py-3 px-4 text-center whitespace-nowrap">

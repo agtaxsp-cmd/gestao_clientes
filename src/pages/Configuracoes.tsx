@@ -26,28 +26,28 @@ const DEFAULT_FASES: { key: string; name: string; grupo_fase: FaseGrupoEnum; ord
 
 const GRUPO_LABELS: Record<FaseGrupoEnum, { title: string; subtitle: string; icon: React.ComponentType<{ className?: string }>; badge: string; badgeColor: string }> = {
   fase_1: {
-    title: 'Fase 1 — Diagnóstico',
+    title: 'Fase 1 - Diagnóstico',
     subtitle: 'Estrutura de diagnóstico inicial por empresa',
     icon: Compass,
     badge: 'Diagnóstico (7 Etapas)',
     badgeColor: 'bg-indigo-50 text-indigo-700 border-indigo-200'
   },
   fase_2: {
-    title: 'Fase 2 — Plano de Ação',
+    title: 'Fase 2 - Plano de Ação',
     subtitle: 'Módulo mensal / anual recorrente (visão do ano corrente, 12 meses)',
     icon: FileCheck,
     badge: 'Recorrente Mensal (Módulo Único)',
     badgeColor: 'bg-blue-50 text-blue-700 border-blue-200'
   },
   fase_3: {
-    title: 'Fase 3 — Governança',
+    title: 'Fase 3 - Governança',
     subtitle: 'Módulo mensal / anual recorrente (visão do ano corrente, 12 meses)',
     icon: ShieldCheck,
     badge: 'Recorrente Mensal (Módulo Único)',
     badgeColor: 'bg-emerald-50 text-emerald-700 border-emerald-200'
   },
   fase_poc: {
-    title: 'Módulo POC — Provas de Conceito',
+    title: 'Módulo POC - Provas de Conceito',
     subtitle: 'Etapas de pré-venda, amostragem e validação técnica da POC',
     icon: FlaskConical,
     badge: 'Esteira de Testes (POC)',
@@ -980,10 +980,10 @@ export default function Configuracoes() {
                   onChange={(e) => setNovaFaseGrupo(e.target.value as FaseGrupoEnum)}
                   className="w-full h-10 px-3 border border-slate-200 rounded-lg text-sm mt-1 focus:ring-2 focus:ring-indigo-100 focus:border-indigo-400 outline-none bg-white"
                 >
-                  <option value="fase_1">Fase 1 — Diagnóstico</option>
-                  <option value="fase_2">Fase 2 — Plano de Ação</option>
-                  <option value="fase_3">Fase 3 — Governança</option>
-                  <option value="fase_poc">Módulo POC — Provas de Conceito</option>
+                  <option value="fase_1">Fase 1 - Diagnóstico</option>
+                  <option value="fase_2">Fase 2 - Plano de Ação</option>
+                  <option value="fase_3">Fase 3 - Governança</option>
+                  <option value="fase_poc">Módulo POC - Provas de Conceito</option>
                 </select>
               </div>
 

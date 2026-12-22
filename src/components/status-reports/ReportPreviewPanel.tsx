@@ -21,14 +21,14 @@ interface ReportPreviewPanelProps {
 }
 
 function formatDateBr(iso?: string | null): string {
-  if (!iso) return '—';
+  if (!iso) return '-';
   const parts = iso.split('-');
   if (parts.length !== 3) return iso;
   return `${parts[2]}/${parts[1]}/${parts[0]}`;
 }
 
 function formatShortBr(iso?: string | null): string {
-  if (!iso) return '—';
+  if (!iso) return '-';
   const parts = iso.split('-');
   if (parts.length !== 3) return iso;
   return `${parts[2]}/${parts[1]}`;
@@ -305,7 +305,7 @@ export default function ReportPreviewPanel({
             {snapshot.resumo.proximoMarco?.critico ? 'Ponto Crítico' : 'Próximo Marco'}
           </span>
           <div className="text-sm font-bold text-slate-900 mt-1.5 line-clamp-2">
-            {snapshot.resumo.proximoMarco?.titulo || '—'}
+            {snapshot.resumo.proximoMarco?.titulo || '-'}
           </div>
           <p className="text-[11px] text-slate-500 mt-1">
             {snapshot.resumo.proximoMarco ? formatDateBr(snapshot.resumo.proximoMarco.data) : 'Sem data futura'}
@@ -543,13 +543,13 @@ export default function ReportPreviewPanel({
                             ))}
                           </div>
                         ) : (
-                          <span className="text-slate-400">—</span>
+                          <span className="text-slate-400">-</span>
                         )}
                       </td>
                       <td className="py-2.5 px-3 text-slate-600">
-                        {a.responsaveisAg.length > 0 ? a.responsaveisAg.map(n => n.split(' ')[0]).join(', ') : '—'}
+                        {a.responsaveisAg.length > 0 ? a.responsaveisAg.map(n => n.split(' ')[0]).join(', ') : '-'}
                       </td>
-                      <td className="py-2.5 px-3 text-slate-500">{a.entregavel || '—'}</td>
+                      <td className="py-2.5 px-3 text-slate-500">{a.entregavel || '-'}</td>
                     </tr>
                   );
                 })
@@ -619,7 +619,7 @@ export default function ReportPreviewPanel({
                     )}
                   </div>
                   <span className="text-[11px] font-mono font-bold text-slate-600 shrink-0">
-                    {p.prazo ? (p.prazo.includes('-') ? formatDateBr(p.prazo) : p.prazo) : '—'}
+                    {p.prazo ? (p.prazo.includes('-') ? formatDateBr(p.prazo) : p.prazo) : '-'}
                   </span>
                 </div>
               ))}

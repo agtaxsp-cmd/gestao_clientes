@@ -687,7 +687,7 @@ export default function Checklist() {
         <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden flex flex-col">
           <div className="bg-slate-50 px-6 py-3 border-b border-slate-200 flex items-center justify-between">
             <span className="text-xs font-semibold text-slate-700 uppercase tracking-wider">
-              Visão Sintética Anual ({anoBase}) — Clique em um mês para abrir o Analítico
+              Visão Sintética Anual ({anoBase}) - Clique em um mês para abrir o Analítico
             </span>
             <div className="flex items-center gap-4 text-xs">
               <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-emerald-500"></span> Conforme</span>

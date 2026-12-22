@@ -10,7 +10,7 @@ function toArgb(hex: string): string {
 }
 
 function formatDateBr(iso?: string | null): string {
-  if (!iso) return '—';
+  if (!iso) return '-';
   const parts = iso.split('-');
   if (parts.length !== 3) return iso;
   return `${parts[2]}/${parts[1]}/${parts[0]}`;
@@ -178,10 +178,10 @@ export async function exportStatusReportExcel(snapshot: StatusReportSnapshot): P
   // Dados cadastrais do cliente
   const clientInfoRows: [string, string, string, string][] = [
     ['Cliente', snapshot.cliente.razaoSocial, 'Data de Referência', formatDateBr(snapshot.dataReferencia)],
-    ['Grupo Econômico', snapshot.cliente.nomeGrupo || '—', 'Kick-off do Projeto', formatDateBr(snapshot.cliente.dataKickoff)],
-    ['CNPJ', formatCNPJ(snapshot.cliente.cnpj), cfg.brand.labels.periodo_base, snapshot.cliente.periodoEscopo || '—'],
+    ['Grupo Econômico', snapshot.cliente.nomeGrupo || '-', 'Kick-off do Projeto', formatDateBr(snapshot.cliente.dataKickoff)],
+    ['CNPJ', formatCNPJ(snapshot.cliente.cnpj), cfg.brand.labels.periodo_base, snapshot.cliente.periodoEscopo || '-'],
     ['Regime Tributário', snapshot.cliente.regimeLabel, cfg.brand.labels.ciclo_mensal, String(snapshot.anoReferencia)],
-    ['Segmento / CNAE', `${snapshot.cliente.segmento} (${snapshot.cliente.cnaePrincipal || '—'})`, 'Progresso Geral', `${snapshot.resumo.progressoGeral}%`]
+    ['Segmento / CNAE', `${snapshot.cliente.segmento} (${snapshot.cliente.cnaePrincipal || '-'})`, 'Progresso Geral', `${snapshot.resumo.progressoGeral}%`]
   ];
 
   let curRow = 4;
@@ -318,7 +318,7 @@ export async function exportStatusReportExcel(snapshot: StatusReportSnapshot): P
   applySheetBrandBanner(
     wsEtapas,
     'J',
-    `CRONOGRAMA E ETAPAS CONTRATADAS — ${snapshot.cliente.razaoSocial}`,
+    `CRONOGRAMA E ETAPAS CONTRATADAS - ${snapshot.cliente.razaoSocial}`,
     `Status em ${formatDateBr(snapshot.dataReferencia)} • Total de ${snapshot.atividades.length} etapa(s) listada(s)`,
     logoImageId,
     colors,
@@ -351,9 +351,9 @@ export async function exportStatusReportExcel(snapshot: StatusReportSnapshot): P
       formatDateBr(a.dataInicio),
       formatDateBr(a.dataFim),
       a.statusLabel,
-      a.areasCliente.length > 0 ? a.areasCliente.join(', ') : '—',
-      a.responsaveisAg.length > 0 ? a.responsaveisAg.join(', ') : '—',
-      a.entregavel || '—'
+      a.areasCliente.length > 0 ? a.areasCliente.join(', ') : '-',
+      a.responsaveisAg.length > 0 ? a.responsaveisAg.join(', ') : '-',
+      a.entregavel || '-'
     ];
     r.getCell(1).alignment = { horizontal: 'center', vertical: 'middle' };
     r.getCell(5).alignment = { horizontal: 'center', vertical: 'middle' };
@@ -386,7 +386,7 @@ export async function exportStatusReportExcel(snapshot: StatusReportSnapshot): P
     applySheetBrandBanner(
       wsPend,
       'F',
-      `PENDÊNCIAS E TAREFAS EM ACOMPANHAMENTO — ${snapshot.cliente.razaoSocial}`,
+      `PENDÊNCIAS E TAREFAS EM ACOMPANHAMENTO - ${snapshot.cliente.razaoSocial}`,
       standardSubtitle,
       logoImageId,
       colors,
@@ -413,9 +413,9 @@ export async function exportStatusReportExcel(snapshot: StatusReportSnapshot): P
         r.values = [
           'Pendência do Cliente',
           p.titulo,
-          p.prazo.includes('-') ? formatDateBr(p.prazo) : p.prazo || '—',
+          p.prazo.includes('-') ? formatDateBr(p.prazo) : p.prazo || '-',
           p.critico ? 'Ponto Crítico' : 'Normal',
-          p.areas.length > 0 ? p.areas.join(', ') : '—',
+          p.areas.length > 0 ? p.areas.join(', ') : '-',
           'Em aberto'
         ];
         r.getCell(3).alignment = { horizontal: 'center', vertical: 'middle' };
@@ -447,7 +447,7 @@ export async function exportStatusReportExcel(snapshot: StatusReportSnapshot): P
           formatDateBr(t.dataInicio),
           formatDateBr(t.dataVencimento),
           t.atrasada ? 'Em atraso' : t.statusLabel,
-          t.responsaveis.length > 0 ? t.responsaveis.join(', ') : '—'
+          t.responsaveis.length > 0 ? t.responsaveis.join(', ') : '-'
         ];
         r.getCell(3).alignment = { horizontal: 'center', vertical: 'middle' };
         r.getCell(4).alignment = { horizontal: 'center', vertical: 'middle' };
@@ -475,7 +475,7 @@ export async function exportStatusReportExcel(snapshot: StatusReportSnapshot): P
     applySheetBrandBanner(
       wsRit,
       'C',
-      `RITUAIS DE ACOMPANHAMENTO E ÁREAS — ${snapshot.cliente.razaoSocial}`,
+      `RITUAIS DE ACOMPANHAMENTO E ÁREAS - ${snapshot.cliente.razaoSocial}`,
       standardSubtitle,
       logoImageId,
       colors,

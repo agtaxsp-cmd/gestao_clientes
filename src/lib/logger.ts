@@ -6,20 +6,27 @@ export async function logActivity({
   descricao,
   tipo_log = 'info',
   client_id = null,
+  tarefa_id = null,
   usuario_nome
 }: {
   titulo: string;
   descricao: string;
   tipo_log?: LogTypeEnum;
   client_id?: string | null;
+  tarefa_id?: string | null;
   usuario_nome?: string;
 }) {
   try {
     let activeUser = usuario_nome;
+    let activeUserId: string | null = null;
+
+    const { data: { user } } = await supabase.auth.getUser();
+    if (user) {
+      activeUserId = user.id;
+    }
 
     // Se o nome não foi informado ou é o valor padrão estático, buscar o usuário logado no Supabase Auth
     if (!activeUser || activeUser === 'Administrador' || activeUser === 'Não Distribuído') {
-      const { data: { user } } = await supabase.auth.getUser();
       if (user) {
         activeUser =
           user.user_metadata?.full_name ||
@@ -36,6 +43,8 @@ export async function logActivity({
       descricao,
       tipo_log,
       client_id,
+      tarefa_id,
+      user_id: activeUserId,
       usuario_nome: activeUser,
       lido: false,
       created_at: new Date().toISOString()

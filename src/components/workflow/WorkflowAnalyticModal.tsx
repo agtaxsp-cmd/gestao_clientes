@@ -98,7 +98,7 @@ export default function WorkflowAnalyticModal({
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <Compass className="w-5 h-5 text-indigo-600" />
-                <h4 className="text-sm font-bold text-slate-900">Fase 1 — Diagnóstico</h4>
+                <h4 className="text-sm font-bold text-slate-900">Fase 1 - Diagnóstico</h4>
               </div>
               <div className="flex items-center gap-3">
                 <span className="text-xs font-semibold text-slate-500">
@@ -164,7 +164,7 @@ export default function WorkflowAnalyticModal({
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <FileCheck className="w-5 h-5 text-blue-600" />
-                <h4 className="text-sm font-bold text-slate-900">Fase 2 — Plano de Ação ({selectedYear})</h4>
+                <h4 className="text-sm font-bold text-slate-900">Fase 2 - Plano de Ação ({selectedYear})</h4>
               </div>
               <span className="text-xs font-semibold text-blue-700">
                 {f2DoneCount}/12 Meses Concluídos
@@ -203,7 +203,7 @@ export default function WorkflowAnalyticModal({
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <ShieldCheck className="w-5 h-5 text-emerald-600" />
-                <h4 className="text-sm font-bold text-slate-900">Fase 3 — Governança ({selectedYear})</h4>
+                <h4 className="text-sm font-bold text-slate-900">Fase 3 - Governança ({selectedYear})</h4>
               </div>
               <span className="text-xs font-semibold text-emerald-700">
                 {f3DoneCount}/12 Meses Auditados

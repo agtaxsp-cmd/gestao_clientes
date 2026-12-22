@@ -237,7 +237,7 @@ export default function CompanyScheduleTab({
           <div className="flex items-center gap-2">
             <Clock className="w-4 h-4 text-indigo-600" />
             <h4 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
-              Detalhamento por Etapa — {client.razao_social} ({client.segmento.toUpperCase()})
+              Detalhamento por Etapa - {client.razao_social} ({client.segmento.toUpperCase()})
             </h4>
           </div>
           <span className="text-[11px] text-slate-500 font-mono">

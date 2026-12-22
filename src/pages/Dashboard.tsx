@@ -682,7 +682,7 @@ export default function Dashboard() {
               <div>
                 <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
                   <Compass className="w-5 h-5 text-indigo-600" />
-                  Fluxo de Trabalho — 3 Fases Integradas
+                  Fluxo de Trabalho - 3 Fases Integradas
                 </h3>
                 <p className="text-xs text-slate-500 font-mono mt-0.5">
                   Origem dos Dados: <strong className="text-slate-700 font-semibold">workflow_pipelines</strong>
@@ -697,7 +697,7 @@ export default function Dashboard() {
               {/* Fase 1 */}
               <div className="p-3.5 rounded-xl border border-indigo-100 bg-indigo-50/30 flex flex-col gap-2">
                 <div className="flex items-center justify-between text-xs">
-                  <span className="font-bold text-indigo-900">Fase 1 — Diagnóstico (7 Etapas)</span>
+                  <span className="font-bold text-indigo-900">Fase 1 - Diagnóstico (7 Etapas)</span>
                   <span className="font-semibold text-indigo-700">
                     {stats.fase1Concluidos} de {stats.totalClients} empresas concluídas
                   </span>
@@ -713,7 +713,7 @@ export default function Dashboard() {
               {/* Fase 2 */}
               <div className="p-3.5 rounded-xl border border-blue-100 bg-blue-50/30 flex flex-col gap-2">
                 <div className="flex items-center justify-between text-xs">
-                  <span className="font-bold text-blue-900">Fase 2 — Plano de Ação ({currentYear})</span>
+                  <span className="font-bold text-blue-900">Fase 2 - Plano de Ação ({currentYear})</span>
                   <span className="font-semibold text-blue-700">
                     {stats.fase2ConcluidosAno} meses concluídos
                   </span>
@@ -729,7 +729,7 @@ export default function Dashboard() {
               {/* Fase 3 */}
               <div className="p-3.5 rounded-xl border border-emerald-100 bg-emerald-50/30 flex flex-col gap-2">
                 <div className="flex items-center justify-between text-xs">
-                  <span className="font-bold text-emerald-900">Fase 3 — Governança & Auditoria ({currentYear})</span>
+                  <span className="font-bold text-emerald-900">Fase 3 - Governança & Auditoria ({currentYear})</span>
                   <span className="font-semibold text-emerald-700">
                     {stats.fase3ConcluidosAno} auditorias concluídas
                   </span>
@@ -752,7 +752,7 @@ export default function Dashboard() {
               <div>
                 <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
                   <ShieldCheck className="w-5 h-5 text-indigo-600" />
-                  Controle de Outorgas — Status de Procurações
+                  Controle de Outorgas - Status de Procurações
                 </h3>
                 <p className="text-xs text-slate-500 font-mono mt-0.5">
                   Origem dos Dados: <strong className="text-slate-700 font-semibold">workflow_pipelines (Fase 1)</strong>
