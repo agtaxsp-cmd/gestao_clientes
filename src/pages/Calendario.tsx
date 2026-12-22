@@ -156,7 +156,6 @@ export default function Calendario() {
   const [selectedMemberId, setSelectedMemberId] = useState<string>('todos');
   const [searchTerm, setSearchTerm] = useState('');
   const [includeKickoff, setIncludeKickoff] = useState<boolean>(false);
-  const [includeTasks, setIncludeTasks] = useState<boolean>(true);
   const [kpiFilter, setKpiFilter] = useState<KpiFilterMode>('periodo');
 
   // Modal Edição de Tarefa (Central de Tarefas)
@@ -458,58 +457,56 @@ export default function Calendario() {
     });
 
     // 4. Central de Tarefas (vinculadas a empresas ativas ou "Demandas Internas")
-    if (includeTasks || moduleFilter === 'central_tarefas') {
-      tarefas.forEach((tarefa) => {
-        if (tarefa.client && isClientArchived(tarefa.client)) return;
+    tarefas.forEach((tarefa) => {
+      if (tarefa.client && isClientArchived(tarefa.client)) return;
 
-        const parsedStart = parseIsoLocal(tarefa.data_inicio);
-        const parsedEnd = parseIsoLocal(tarefa.data_vencimento);
-        if (!parsedStart && !parsedEnd) return;
+      const parsedStart = parseIsoLocal(tarefa.data_inicio);
+      const parsedEnd = parseIsoLocal(tarefa.data_vencimento);
+      if (!parsedStart && !parsedEnd) return;
 
-        let startDate = parsedStart || parsedEnd!;
-        let endDate = parsedEnd || parsedStart!;
-        if (endDate < startDate) {
-          const tmp = startDate;
-          startDate = endDate;
-          endDate = tmp;
-        }
+      let startDate = parsedStart || parsedEnd!;
+      let endDate = parsedEnd || parsedStart!;
+      if (endDate < startDate) {
+        const tmp = startDate;
+        startDate = endDate;
+        endDate = tmp;
+      }
 
-        const calStatus = mapTaskStatusToCalendarStatus(tarefa.status);
-        const isOverdue = calStatus !== 'concluido' && endDate < today;
-        const daysUntilEnd = diffDays(today, endDate);
-        const isUpcomingSoon = calStatus !== 'concluido' && daysUntilEnd >= 0 && daysUntilEnd <= 15;
+      const calStatus = mapTaskStatusToCalendarStatus(tarefa.status);
+      const isOverdue = calStatus !== 'concluido' && endDate < today;
+      const daysUntilEnd = diffDays(today, endDate);
+      const isUpcomingSoon = calStatus !== 'concluido' && daysUntilEnd >= 0 && daysUntilEnd <= 15;
 
-        const respList: TeamMember[] = [];
-        if (tarefa.responsavel) respList.push(tarefa.responsavel);
-        if (tarefa.responsavel_revisao && tarefa.responsavel_revisao.id !== tarefa.responsavel?.id) {
-          respList.push(tarefa.responsavel_revisao);
-        }
+      const respList: TeamMember[] = [];
+      if (tarefa.responsavel) respList.push(tarefa.responsavel);
+      if (tarefa.responsavel_revisao && tarefa.responsavel_revisao.id !== tarefa.responsavel?.id) {
+        respList.push(tarefa.responsavel_revisao);
+      }
 
-        items.push({
-          id: `tarefa-${tarefa.id}`,
-          client: tarefa.client || null,
-          clientDisplayName: tarefa.client?.razao_social || INTERNAL_DEMANDS_LABEL,
-          grupo: 'central_tarefas',
-          grupoLabel: 'Central Tarefas',
-          stepNum: 0,
-          title: tarefa.titulo,
-          startDate,
-          endDate,
-          isMilestone: startDate.getTime() === endDate.getTime(),
-          status: calStatus,
-          isOverdue,
-          isUpcomingSoon,
-          responsibles: respList,
-          notes: tarefa.descricao || undefined,
-          tarefa,
-          taskStatusLabel: TASK_STATUS_LABEL_MAP[tarefa.status],
-          gutScore: tarefa.gut_score
-        });
+      items.push({
+        id: `tarefa-${tarefa.id}`,
+        client: tarefa.client || null,
+        clientDisplayName: tarefa.client?.razao_social || INTERNAL_DEMANDS_LABEL,
+        grupo: 'central_tarefas',
+        grupoLabel: 'Central Tarefas',
+        stepNum: 0,
+        title: tarefa.titulo,
+        startDate,
+        endDate,
+        isMilestone: startDate.getTime() === endDate.getTime(),
+        status: calStatus,
+        isOverdue,
+        isUpcomingSoon,
+        responsibles: respList,
+        notes: tarefa.descricao || undefined,
+        tarefa,
+        taskStatusLabel: TASK_STATUS_LABEL_MAP[tarefa.status],
+        gutScore: tarefa.gut_score
       });
-    }
+    });
 
     return items;
-  }, [clients, pipelines, tarefas, fasesDiagnostico, fasesPlanoAcao, fasesGovernanca, members, assignments, includeKickoff, includeTasks, moduleFilter, today]);
+  }, [clients, pipelines, tarefas, fasesDiagnostico, fasesPlanoAcao, fasesGovernanca, members, assignments, includeKickoff, today]);
 
   // Aplica filtros de módulo, responsável e busca
   const filteredItems = useMemo(() => {
@@ -517,8 +514,8 @@ export default function Calendario() {
 
     return allScheduledItems.filter((item) => {
       if (moduleFilter !== 'todos') {
-        if (moduleFilter === 'fase_1') {
-          if (item.grupo !== 'fase_1' && item.grupo !== 'kickoff') return false;
+        if (item.grupo === 'kickoff') {
+          // Quando Kick-off está acionado, mantém o marco visível em qualquer aba
         } else if (item.grupo !== moduleFilter) {
           return false;
         }
@@ -1159,38 +1156,57 @@ export default function Calendario() {
         }
       />
 
-      {/* Barra de Controles */}
-      <div className="flex flex-wrap items-center gap-2.5 bg-white p-3.5 rounded-2xl border border-slate-200 shadow-2xs">
-          {/* Filtro por Módulo */}
-          <div className="bg-slate-100 p-1 rounded-xl flex items-center gap-1 border border-slate-200 overflow-x-auto">
-            {[
-              { id: 'todos' as const, label: 'Todos', icon: Layers },
-              { id: 'fase_1' as const, label: 'Diagnóstico', icon: Compass },
-              { id: 'fase_2' as const, label: 'Plano de Ação', icon: FileCheck },
-              { id: 'fase_3' as const, label: 'Governança', icon: ShieldCheck },
-              { id: 'central_tarefas' as const, label: 'Tarefas', icon: KanbanSquare }
-            ].map((tab) => {
-              const Icon = tab.icon;
-              const isActive = moduleFilter === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setModuleFilter(tab.id)}
-                  className={cn(
-                    'px-3 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer',
-                    isActive ? 'bg-white text-indigo-700 shadow-sm font-bold' : 'text-slate-600 hover:text-slate-900'
-                  )}
-                >
-                  <Icon className={cn('w-3.5 h-3.5', isActive ? 'text-indigo-600' : 'text-slate-400')} />
-                  <span>{tab.label}</span>
-                </button>
-              );
-            })}
+      {/* Barra de Controles (2 faixas balanceadas: Módulos/Período + Busca/Refinamentos) */}
+      <div className="bg-white p-3.5 rounded-2xl border border-slate-200 shadow-2xs flex flex-col gap-3">
+        {/* Linha 1: Módulos + Kick-off (esquerda) | Horizonte de Tempo (direita) */}
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Filtro por Módulo */}
+            <div className="bg-slate-100 p-1 rounded-xl flex items-center gap-1 border border-slate-200 overflow-x-auto max-w-full">
+              {[
+                { id: 'todos' as const, label: 'Todos', icon: Layers },
+                { id: 'fase_1' as const, label: 'Diagnóstico', icon: Compass },
+                { id: 'fase_2' as const, label: 'Plano de Ação', icon: FileCheck },
+                { id: 'fase_3' as const, label: 'Governança', icon: ShieldCheck },
+                { id: 'central_tarefas' as const, label: 'Tarefas', icon: KanbanSquare }
+              ].map((tab) => {
+                const Icon = tab.icon;
+                const isActive = moduleFilter === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setModuleFilter(tab.id)}
+                    className={cn(
+                      'px-3 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer',
+                      isActive ? 'bg-white text-indigo-700 shadow-sm font-bold' : 'text-slate-600 hover:text-slate-900'
+                    )}
+                  >
+                    <Icon className={cn('w-3.5 h-3.5', isActive ? 'text-indigo-600' : 'text-slate-400')} />
+                    <span>{tab.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Toggle Kick-off (ao lado direito de Tarefas) */}
+            <button
+              type="button"
+              onClick={() => setIncludeKickoff(v => !v)}
+              className={cn(
+                'h-[38px] px-3 rounded-xl text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap',
+                includeKickoff
+                  ? 'bg-indigo-50 text-indigo-700 border-indigo-200 shadow-2xs'
+                  : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+              )}
+              title="Exibir ou ocultar marcos de Kick-off dos projetos"
+            >
+              Kick-off
+            </button>
           </div>
 
           {/* Zoom da Linha do Tempo */}
-          <div className="bg-slate-100 p-1 rounded-xl flex items-center gap-1 border border-slate-200">
+          <div className="bg-slate-100 p-1 rounded-xl flex items-center gap-1 border border-slate-200 shrink-0">
             {[
               { id: '1m' as const, label: '1 Mês' },
               { id: '3m' as const, label: '3 Meses' },
@@ -1202,7 +1218,7 @@ export default function Calendario() {
                 type="button"
                 onClick={() => handleChangeZoom(z.id)}
                 className={cn(
-                  'px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer',
+                  'px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap',
                   zoomRange === z.id ? 'bg-white text-slate-900 shadow-sm font-bold' : 'text-slate-600 hover:text-slate-900'
                 )}
               >
@@ -1210,77 +1226,63 @@ export default function Calendario() {
               </button>
             ))}
           </div>
+        </div>
 
-          {/* Agrupamento */}
-          <div className="flex items-center gap-1.5 bg-white border border-slate-200 rounded-xl px-3 py-1.5 shadow-sm">
-            <span className="text-xs font-medium text-slate-500">Agrupar:</span>
-            <select
-              value={groupBy}
-              onChange={(e) => setGroupBy(e.target.value as GroupByMode)}
-              className="text-xs font-semibold text-slate-900 bg-transparent outline-none cursor-pointer"
-            >
-              <option value="cliente">Por Cliente</option>
-              <option value="modulo">Por Módulo</option>
-            </select>
-          </div>
-
-          {/* Filtro Responsável */}
-          <div className="flex items-center gap-1.5 bg-white border border-slate-200 rounded-xl px-3 py-1.5 shadow-sm">
-            <User className="w-3.5 h-3.5 text-indigo-600" />
-            <select
-              value={selectedMemberId}
-              onChange={(e) => setSelectedMemberId(e.target.value)}
-              className="text-xs font-semibold text-slate-900 bg-transparent outline-none cursor-pointer max-w-[150px]"
-            >
-              <option value="todos">Todos Resp.</option>
-              {members.map(m => (
-                <option key={m.id} value={m.id}>{m.nome}</option>
-              ))}
-            </select>
-          </div>
-
-          {/* Toggle Kick-off */}
-          <button
-            type="button"
-            onClick={() => setIncludeKickoff(v => !v)}
-            className={cn(
-              'px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors cursor-pointer',
-              includeKickoff
-                ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
-                : 'bg-white text-slate-500 border-slate-200 hover:bg-slate-50'
-            )}
-          >
-            Kick-off
-          </button>
-
-          {/* Toggle Central de Tarefas */}
-          <button
-            type="button"
-            onClick={() => setIncludeTasks(v => !v)}
-            className={cn(
-              'px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors cursor-pointer inline-flex items-center gap-1.5',
-              includeTasks || moduleFilter === 'central_tarefas'
-                ? 'bg-violet-50 text-violet-700 border-violet-200'
-                : 'bg-white text-slate-500 border-slate-200 hover:bg-slate-50'
-            )}
-            title="Exibir ou ocultar tarefas agendadas da Central de Tarefas"
-          >
-            <KanbanSquare className="w-3.5 h-3.5" />
-            <span>Tarefas</span>
-          </button>
-
+        {/* Linha 2: Busca ampla (esquerda) | Agrupamento e Responsável (direita) */}
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 pt-3 border-t border-slate-100">
           {/* Busca */}
-          <div className="flex items-center px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl ml-auto w-full sm:w-auto">
-            <Search className="w-4 h-4 text-slate-400 shrink-0" />
+          <div className="relative flex-1 min-w-[220px]">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
-              placeholder="Buscar cliente, etapa..."
+              placeholder="Buscar por cliente, grupo, etapa ou responsável..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="bg-transparent border-none focus:outline-none text-xs text-slate-900 w-full sm:w-44 ml-2 placeholder:text-slate-400"
+              className="w-full h-9 pl-9 pr-8 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-100 focus:border-indigo-400 transition-colors"
             />
+            {searchTerm && (
+              <button
+                type="button"
+                onClick={() => setSearchTerm('')}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 text-slate-400 hover:text-slate-700 rounded-md cursor-pointer"
+                title="Limpar busca"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+
+          <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap shrink-0">
+            {/* Agrupamento */}
+            <div className="flex items-center gap-1.5 h-9 bg-slate-50 border border-slate-200 rounded-xl px-3">
+              <span className="text-xs font-medium text-slate-500">Agrupar:</span>
+              <select
+                value={groupBy}
+                onChange={(e) => setGroupBy(e.target.value as GroupByMode)}
+                className="text-xs font-semibold text-slate-900 bg-transparent outline-none cursor-pointer"
+              >
+                <option value="cliente">Por Cliente</option>
+                <option value="modulo">Por Módulo</option>
+              </select>
+            </div>
+
+            {/* Filtro Responsável */}
+            <div className="flex items-center gap-1.5 h-9 bg-slate-50 border border-slate-200 rounded-xl px-3">
+              <User className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+              <select
+                value={selectedMemberId}
+                onChange={(e) => setSelectedMemberId(e.target.value)}
+                className="text-xs font-semibold text-slate-900 bg-transparent outline-none cursor-pointer max-w-[170px]"
+              >
+                <option value="todos">Todos Responsáveis</option>
+                {members.map(m => (
+                  <option key={m.id} value={m.id}>{m.nome}</option>
+                ))}
+              </select>
+            </div>
           </div>
         </div>
+      </div>
 
       {/* 5 Cards de Resumo (KPIs clicáveis para filtrar) */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
